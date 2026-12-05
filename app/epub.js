@@ -367,7 +367,7 @@ export async function libraryInfo(book) {
   const opf = new DOMParser().parseFromString(opfText, 'application/xml');
   const dc = tag => clean(opf.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', tag)[0]?.textContent || '');
   let series = null;
-  if (works.length > 1) series = { name: works[0].series?.name || dc('title'), url: absAo3(dc('source')) };
+  if (works.length > 1) series = { name: works[0].series?.name || dc('title'), url: absAo3(dc('source')) || works[0].series?.url || '' };
   // Copertina
   let coverBlob = null;
   const items = [...opf.getElementsByTagNameNS('http://www.idpf.org/2007/opf', 'item')];
@@ -611,6 +611,31 @@ export async function addCoverToEpub(book, coverBlob) {
   const metadata = opf.getElementsByTagNameNS(OPF, 'metadata')[0];
   const manifest = opf.getElementsByTagNameNS(OPF, 'manifest')[0];
   const spine = opf.getElementsByTagNameNS(OPF, 'spine')[0];
+  const coverBytes = new Uint8Array(await coverBlob.arrayBuffer());
+  const items = [...manifest.getElementsByTagNameNS(OPF, 'item')];
+  const byId = id => items.find(x => x.getAttribute('id') === id);
+
+  // EPUB fatto con l'app: basta cambiare l'immagine della copertina (niente seconda copertina)
+  const own = byId('cover-image'), ownPage = byId('cover');
+  if (own?.getAttribute('href') === 'cover.jpg' && ownPage?.getAttribute('href') === 'cover.xhtml' && zip.has(base + 'cover.jpg') && zip.has(base + 'cover.xhtml')) {
+    const out = [{ name: 'mimetype', data: 'application/epub+zip', store: true }];
+    for (const n of zip.names) {
+      if (n === 'mimetype') continue;
+      out.push(n === base + 'cover.jpg' ? { name: n, data: coverBytes, store: true } : { name: n, data: await zip.bytes(n) });
+    }
+    return writeZip(out);
+  }
+
+  // Copertina messa dall'app in una volta precedente (anche più volte, con le versioni vecchie): si toglie,
+  // poi se ne mette una nuova
+  const ours = ['ff-cover-image', 'ff-cover', 'ff-css'].filter(byId);
+  const oursItems = items.filter(x => ours.includes(x.getAttribute('id')));
+  const skip = new Set(oursItems.map(x => base + x.getAttribute('href')));
+  for (const x of oursItems) x.remove();
+  [...spine.getElementsByTagNameNS(OPF, 'itemref')].filter(x => ours.includes(x.getAttribute('idref'))).forEach(x => x.remove());
+  // un file del libro che si chiama già come i nostri (non dovrebbe succedere): i nostri cambiano nome
+  const taken = n => zip.has(base + n) && !skip.has(base + n);
+  const cssName = taken('ff.css') ? 'ff-cover.css' : 'ff.css';
   const mk = (tag, attrs, text) => {
     const e = opf.createElementNS(OPF, tag);
     Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
@@ -636,18 +661,19 @@ export async function addCoverToEpub(book, coverBlob) {
   const isV3 = opf.documentElement.getAttribute('version')?.startsWith('3');
   manifest.appendChild(mk('item', Object.assign({ id: 'ff-cover-image', href: 'ff-cover.jpg', 'media-type': 'image/jpeg' }, isV3 ? { properties: 'cover-image' } : {})));
   manifest.appendChild(mk('item', Object.assign({ id: 'ff-cover', href: 'ff-cover.xhtml', 'media-type': 'application/xhtml+xml' }, isV3 ? { properties: 'svg' } : {})));
-  manifest.appendChild(mk('item', { id: 'ff-css', href: 'ff.css', 'media-type': 'text/css' }));
+  manifest.appendChild(mk('item', { id: 'ff-css', href: cssName, 'media-type': 'text/css' }));
   spine.insertBefore(mk('itemref', { idref: 'ff-cover' }), spine.firstElementChild);
-  const coverPage = coverXhtml(m.lang || 'en').replace('cover.jpg', 'ff-cover.jpg');
+  const coverPage = coverXhtml(m.lang || 'en').replace('cover.jpg', 'ff-cover.jpg').replace('href="ff.css"', `href="${cssName}"`);
   const out = [{ name: 'mimetype', data: 'application/epub+zip', store: true }];
+  const mine = new Set([base + 'ff-cover.jpg', base + 'ff-cover.xhtml', base + cssName]);
   for (const n of zip.names) {
-    if (n === 'mimetype' || n === opfPath) continue;
+    if (n === 'mimetype' || n === opfPath || skip.has(n) || mine.has(n)) continue;
     out.push({ name: n, data: await zip.bytes(n) });
   }
   out.push({ name: opfPath, data: new XMLSerializer().serializeToString(opf) });
-  out.push({ name: base + 'ff-cover.jpg', data: new Uint8Array(await coverBlob.arrayBuffer()), store: true });
+  out.push({ name: base + 'ff-cover.jpg', data: coverBytes, store: true });
   out.push({ name: base + 'ff-cover.xhtml', data: coverPage });
-  out.push({ name: base + 'ff.css', data: INFO_CSS });
+  out.push({ name: base + cssName, data: INFO_CSS });
   return writeZip(out);
 }
 

@@ -1,5 +1,5 @@
 ﻿// Service worker: fa funzionare l'app senza rete e riceve i file dal menu "Condividi" di Android.
-const VERSION = 'copertine-v26';
+const VERSION = 'copertine-v27';
 const SHELL = ['./', './index.html', './app.js', './epub.js', './photos.js', './covers.js', './store.js', './library.js', './bookmarklet.js', './i18n.js', './native.js', './ao3read.js', './fonts/fonts.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
@@ -38,12 +38,17 @@ self.addEventListener('fetch', e => {
   }
   if (e.request.method !== 'GET') return;
   if (url.origin === location.origin) {
-    // Prima la rete (per avere gli aggiornamenti), poi la copia salvata
-    e.respondWith(fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(VERSION).then(c => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+    // Prima la rete (per avere gli aggiornamenti), poi la copia salvata. Con poco segnale non si aspetta
+    // per sempre: dopo 4 secondi si usa la copia salvata (la versione nuova arriva alla prossima apertura)
+    e.respondWith((async () => {
+      const net = fetch(e.request).then(r => {
+        if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
+        return r;
+      });
+      const saved = await caches.match(e.request, { ignoreSearch: true });
+      if (!saved) return net;
+      return Promise.race([net.catch(() => saved), new Promise(r => setTimeout(() => r(saved), 4000))]);
+    })());
   } else if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
     e.respondWith(caches.open('fonts').then(async c => {
       const hit = await c.match(e.request);

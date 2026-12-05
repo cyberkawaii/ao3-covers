@@ -272,11 +272,19 @@ async function fetchBlob(src) {
   throw new Error('Image not available');
 }
 const cache = new Map();
+const madeUrls = new Set();
+// Passando alla fanfic dopo, le foto di quella prima si lasciano andare (altrimenti con tante fanfic
+// di fila la memoria del telefono si riempie e Android può chiudere l'app)
+export function forgetImages() {
+  cache.clear();
+  for (const u of madeUrls) URL.revokeObjectURL(u);
+  madeUrls.clear();
+}
 export function loadImage(src) {
   if (!cache.has(src)) {
     cache.set(src, (async () => {
       let url = src;
-      if (!src.startsWith('blob:') && !src.startsWith('data:')) url = URL.createObjectURL(await fetchBlob(src));
+      if (!src.startsWith('blob:') && !src.startsWith('data:')) { url = URL.createObjectURL(await fetchBlob(src)); madeUrls.add(url); }
       const img = new Image();
       img.decoding = 'async';
       img.src = url;

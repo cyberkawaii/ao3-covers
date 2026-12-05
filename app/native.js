@@ -17,22 +17,30 @@ const base64ToBlob = (b64, type = '') => {
   return new Blob([u], { type });
 };
 
-// Salva in Documenti/AO3 Covers e apre "Condividi" (per mandarlo a Readest, a Drive…)
-let docsOk = true;   // se Documenti non si può usare, le volte dopo si va dritti alla memoria dell'app
+// Salva in Documenti/AO3 Covers e apre "Condividi" (per mandarlo a Readest, a Drive…).
+// Restituisce { uri, inDocs }: inDocs = false se è finito solo nella memoria interna dell'app.
+// Il menu "Condividi" si apre senza aspettarlo, così la schermata finale compare subito.
+let docsOk = true;   // diventa false solo se Documenti non si può proprio usare
 export async function saveFile(blob, name, { share = true } = {}) {
   const fs = plug('Filesystem');
   const data = await blobToBase64(blob);
-  let uri = '';
+  const write = async (path, directory) => (await fs.writeFile({ path, data, directory, recursive: true })).uri;
+  let uri = '', inDocs = false;
   if (docsOk) {
-    try {
-      uri = (await fs.writeFile({ path: `AO3 Covers/${name}`, data, directory: 'DOCUMENTS', recursive: true })).uri;
-    } catch { docsOk = false; }
+    try { uri = await write(`AO3 Covers/${name}`, 'DOCUMENTS'); }
+    catch {
+      // un file con lo stesso nome che l'app non può sovrascrivere (per esempio rimasto da una vecchia
+      // installazione): si salva accanto con un altro nome
+      const d = new Date(), p = n => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+      const alt = name.replace(/(\.\w+)?$/, m => ` (${stamp})${m}`);
+      try { uri = await write(`AO3 Covers/${alt}`, 'DOCUMENTS'); } catch { docsOk = false; }
+    }
+    inDocs = !!uri;
   }
-  if (!uri) uri = (await fs.writeFile({ path: name, data, directory: 'CACHE', recursive: true })).uri;
-  if (share) {
-    try { await plug('Share').share({ title: name, files: [uri], dialogTitle: name }); } catch { /* chiuso senza scegliere */ }
-  }
-  return uri;
+  if (!uri) uri = await write(name, 'CACHE');
+  if (share) plug('Share').share({ title: name, files: [uri], dialogTitle: name }).catch(() => { /* chiuso senza scegliere */ });
+  return { uri, inDocs };
 }
 
 // Testo o immagine dagli appunti
@@ -52,11 +60,16 @@ export async function writeClipboard(text) {
 }
 
 // Pagina web letta dal telefono (AO3 non permette ai siti di leggerla, a un'app sì)
+// Con un tempo massimo: se la rete cade a metà, non resta in attesa per sempre
 export async function fetchText(url) {
-  const r = await plug('CapacitorHttp').request({
-    url, method: 'GET', responseType: 'text',
-    headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en' }
-  });
+  let timer;
+  const r = await Promise.race([
+    plug('CapacitorHttp').request({
+      url, method: 'GET', responseType: 'text', connectTimeout: 20000, readTimeout: 30000,
+      headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en' }
+    }),
+    new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 45000); })
+  ]).finally(() => clearTimeout(timer));
   if (r.status === 429) throw new Error('AO3 is asking to slow down: try again in a few minutes.');
   if (r.status >= 400) throw new Error('HTTP ' + r.status);
   return typeof r.data === 'string' ? r.data : String(r.data || '');

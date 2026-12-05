@@ -62,8 +62,13 @@ export async function saveToLibrary(meta, fileName, extra = {}) {
 
 // Un libro che contiene una serie intera: una voce per la serie, che elenca le sue fanfic,
 // e una voce per ogni fanfic (trovabile con la ricerca e con i tag)
+// Una serie si riconosce dal suo numero su AO3 (due serie possono chiamarsi uguali, es. "Drabbles");
+// solo se il link manca (vecchi libri-serie) si usa il nome
+const seriesNum = url => (String(url || '').match(/archiveofourown\.org\/series\/(\d+)/) || [])[1] || '';
+const seriesKey = (url, name) => { const n = seriesNum(url); return n ? 's:' + n : 's:' + name; };
+
 export async function saveSeries(series, metas, thumbSrc) {
-  const id = 's:' + series.name;
+  const id = seriesKey(series.url, series.name);
   const parts = [];
   for (const m of metas) parts.push({ id: await saveToLibrary(m, null, { partOf: id }), m });
   let old = null;
@@ -75,7 +80,7 @@ export async function saveSeries(series, metas, thumbSrc) {
     rating: ['Explicit', 'Mature', 'Teen And Up Audiences', 'General Audiences', 'Not Rated'].find(r => metas.some(m => m.rating === r)) || '',
     words: metas.reduce((s, m) => s + (m.words || 0), 0), complete: metas.every(m => m.complete !== false),
     chaptersDone: metas.length, chaptersTotal: String(metas.length), updated: metas.map(m => m.updated || '').sort().pop() || '',
-    summary: '', series: null,
+    summary: '', series: null, stub: false,
     works: parts.map(({ id: pid, m }) => ({
       id: pid, title: m.title, index: m.series?.index ?? null, authors: m.authors || [], url: m.url || '',
       words: m.words || 0, chaptersDone: m.chaptersDone || 1, chaptersTotal: m.chaptersTotal || '1', complete: m.complete !== false
@@ -84,11 +89,25 @@ export async function saveSeries(series, metas, thumbSrc) {
   info.ratingShort = { Explicit: 'E', Mature: 'M', 'Teen And Up Audiences': 'T', 'General Audiences': 'G', 'Not Rated': 'NR' }[info.rating] || '';
   for (const f of TAG_FIELDS) if (f !== 'rating') info[f] = f === 'language' ? (metas[0].language || '') : uniq(f);
   const e = old ? { ...old, ...info } : { ...info, status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: Date.now(), thumb: '' };
-  if (old && metas.length > (old.works?.length || 0)) e.newChapters = true;
+  if (old && !old.stub && metas.length > (old.works?.length || 0)) e.newChapters = true;
   await save(e);
+  await absorbSeriesCopies(id);
   if (thumbSrc) await setThumb([id, ...parts.map(p => p.id)], thumbSrc, true);
   updateCount();
   return id;
+}
+// Altre voci della stessa serie (salvata solo come link, o da un libro-serie senza link):
+// diventano una sola, con il tuo stato, le stelle, le note e le liste di tutte
+async function absorbSeriesCopies(id) {
+  const e = lib.find(x => x.id === id), num = seriesNum(e?.url);
+  if (!e || !num) return;
+  const ids = new Set((e.works || []).map(w => w.id));
+  for (const x of lib.filter(x => x.kind === 'series' && x.id !== id)) {
+    const xn = seriesNum(x.url);
+    if (xn === num || (!xn && x.title === e.title && (x.works || []).some(w => ids.has(w.id)))) {
+      await mergeEntries(lib.find(y => y.id === id), x, true);
+    }
+  }
 }
 
 // Aggiunge alla libreria i dati di un file già letto (EPUB fatti con l'app o scaricati da AO3, HTML di AO3)
@@ -119,7 +138,12 @@ export async function setThumb(ids, canvas, onlyMissing = false) {
 }
 
 async function save(e) {
-  await store.put('kv', KEY + e.id, e).catch(() => {});
+  await store.put('kv', KEY + e.id, e).catch(err => {
+    // non si ferma niente, ma lo dice: altrimenti sembrerebbe salvato
+    const st = $('libImportStatus');
+    if (st) st.textContent = tr('Couldn\'t save in the app\'s memory (is the phone full?). Your last change may be lost: free some space, then try again.');
+    console.warn('save failed', err);
+  });
   const i = lib.findIndex(x => x.id === e.id);
   if (i >= 0) lib[i] = e; else lib.push(e);
 }
@@ -135,6 +159,17 @@ async function load() {
     e.lists = [...new Set([...(e.lists || []), e.status])];
     e.status = 'For Later';
     await save(e);
+  }
+  // Prima le serie si riconoscevano dal nome: ora dal numero su AO3 (le voci "solo link" comprese)
+  for (const e of lib.filter(x => x.kind === 'series')) {
+    const id = seriesKey(e.url, e.title);
+    if (id === e.id || !seriesNum(e.url) || !lib.includes(e)) continue;
+    const there = lib.find(x => x.id === id);
+    if (!there) { await rekey(e, id); continue; }
+    // la stessa serie due volte: resta quella con i dati completi, con le scelte di tutte e due
+    const full = there.stub && !e.stub ? e : there;
+    const m = await mergeEntries(full, full === e ? there : e, true);
+    if (m.id !== id) await rekey(m, id);
   }
   updateCount();
 }
@@ -288,14 +323,19 @@ function exportSheet() {
     ['Published', e => e.published || ''], ['Updated on AO3', e => e.updated || ''],
     ['Added', e => e.added ? new Date(e.added).toLocaleDateString('sv') : ''], ['In queue', e => e.queue != null ? 'Yes' : ''],
     ['Notes', e => e.note || ''], ['AO3 link', e => e.url || '']];
-  const cell = v => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const cell = v => {
+    let s = String(v ?? '');
+    // un titolo o un tag che inizia con = + - @ sarebbe letto da Excel come una formula: così resta testo
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = '\'' + s;
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
   const rows = [...lib].sort((a, b) => a.title.localeCompare(b.title));
   const yn = v => v === 'Yes' || v === 'No' ? tr(v) : v;
   const csv = '﻿' + [cols.map(c => tr(c[0])), ...rows.map(e => cols.map(c => yn(c[1](e))))].map(r => r.map(cell).join(';')).join('\r\n');
   const csvName = `ao3-covers-library-${new Date().toLocaleDateString('sv')}.csv`;
   if (isNative) {
     saveFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), csvName)
-      .then(() => { $('libImportStatus').textContent = `Spreadsheet saved in Documents › AO3 Covers (${rows.length} rows).`; })
+      .then(r => { $('libImportStatus').textContent = r.inDocs ? `Spreadsheet saved in Documents › AO3 Covers (${rows.length} rows).` : tr('Couldn\'t save in Documents: the file is only inside the app. In the menu that opened, send it where you want it (Files, Drive, Readest…).'); })
       .catch(() => { $('libImportStatus').textContent = 'Couldn\'t save the spreadsheet.'; });
     return;
   }
@@ -730,9 +770,9 @@ function drawDetail(e) {
 const normTitle = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const isEmpty = v => v == null || v === '' || v === 0 || (Array.isArray(v) && !v.length);
 // Unisce due voci della stessa fanfic: i dati più completi, e le tue scelte di tutte e due
-async function mergeEntries(a, b) {
+async function mergeEntries(a, b, keepA = false) {
   const score = x => (x.workId ? 4 : 0) + (x.stub ? -4 : 0) + (tagsOf(x).length ? 2 : 0) + (x.summary ? 1 : 0);
-  const [base, other] = score(a) >= score(b) ? [a, b] : [b, a];
+  const [base, other] = keepA || score(a) >= score(b) ? [a, b] : [b, a];
   const m = { ...base };
   for (const [k, v] of Object.entries(other)) if (isEmpty(m[k]) && !isEmpty(v)) m[k] = v;
   m.status = a.status !== 'For Later' ? a.status : b.status;
@@ -745,33 +785,37 @@ async function mergeEntries(a, b) {
   m.thumb = base.thumb || other.thumb || '';
   m.stub = !!(a.stub && b.stub);
   m.lists = [...new Set([...(a.lists || []), ...(b.lists || [])])];
-  m.newChapters = false;
-  await store.del('kv', KEY + other.id).catch(() => {});
+  m.newChapters = !!(a.newChapters || b.newChapters) && !m.stub;
+  if (!a.gone || !b.gone) delete m.gone;
+  // prima si salva la voce unita, poi si toglie l'altra (così niente va perso se l'app si chiude a metà)
   lib = lib.filter(x => x.id !== other.id);
   await save(m);
-  // i libri-serie che elencavano la voce tolta ora puntano a quella rimasta
-  for (const s of lib.filter(x => x.kind === 'series' && x.works?.some(w => w.id === other.id))) {
-    s.works = s.works.map(w => w.id === other.id ? { ...w, id: m.id } : w);
-    await save(s);
-  }
+  await store.del('kv', KEY + other.id).catch(() => {});
+  await pointTo(other.id, m.id);
+  if (ui.open === other.id) ui.open = m.id;
   updateCount();
   return m;
+}
+// I libri-serie che elencavano la voce tolta, e le fanfic dentro una serie tolta, ora puntano a quella rimasta
+async function pointTo(oldId, newId) {
+  for (const s of lib.filter(x => x.kind === 'series' && x.works?.some(w => w.id === oldId))) {
+    s.works = s.works.map(w => w.id === oldId ? { ...w, id: newId } : w);
+    await save(s);
+  }
+  for (const w of lib.filter(x => x.partOf === oldId)) { w.partOf = newId; await save(w); }
 }
 // Cambia la chiave di una voce (es. un file senza link che ora ha il link di AO3)
 async function rekey(e, newId) {
   const existing = lib.find(x => x.id === newId);
   if (existing) return mergeEntries(e, existing);
   const oldId = e.id;
-  await store.del('kv', KEY + oldId).catch(() => {});
+  const n = { ...e, id: newId };
   lib = lib.filter(x => x.id !== oldId);
-  e.id = newId;
-  await save(e);
-  for (const s of lib.filter(x => x.kind === 'series' && x.works?.some(w => w.id === oldId))) {
-    s.works = s.works.map(w => w.id === oldId ? { ...w, id: newId } : w);
-    await save(s);
-  }
+  await save(n);
+  await store.del('kv', KEY + oldId).catch(() => {});
+  await pointTo(oldId, newId);
   if (ui.open === oldId) ui.open = newId;
-  return e;
+  return n;
 }
 function mergeControls(e) {
   const others = lib.filter(x => x.id !== e.id && x.kind !== 'series').sort((a, b) => a.title.localeCompare(b.title));
@@ -866,12 +910,13 @@ export async function addByLink(text) {
     return { id: await saveToLibrary(meta, null), title: lib.find(x => x.id === 'w' + w[1])?.title || meta.title };
   }
   if (se) {
-    const id = 's:link:' + se[1];
-    if (!lib.some(x => x.kind === 'series' && x.url === `https://archiveofourown.org/series/${se[1]}`)) {
-      await save({ id, kind: 'series', stub: true, title: `AO3 series ${se[1]}`, url: `https://archiveofourown.org/series/${se[1]}`, authors: [], works: [],
-        words: 0, complete: true, chaptersDone: 0, chaptersTotal: '0', status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: Date.now(), thumb: '' });
-      updateCount();
-    }
+    const url = `https://archiveofourown.org/series/${se[1]}`;
+    const have = lib.find(x => x.kind === 'series' && seriesNum(x.url) === se[1]);
+    if (have) return { id: have.id, title: have.title };
+    const id = seriesKey(url);
+    await save({ id, kind: 'series', stub: true, title: `AO3 series ${se[1]}`, url, authors: [], works: [],
+      words: 0, complete: true, chaptersDone: 0, chaptersTotal: '0', status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: Date.now(), thumb: '' });
+    updateCount();
     return { id, title: `AO3 series ${se[1]}` };
   }
   throw new Error('no link');
@@ -881,21 +926,15 @@ export async function addFromText(text) {
   text = String(text || '').trim();
   const i = text.indexOf('AO3COVERS:');
   if (i >= 0) {
-    const r = await importAo3(JSON.parse(text.slice(i + 10)));
-    // una serie aggiunta dal segnalibro sostituisce la voce "solo link" della stessa serie
-    if (r.series) for (const x of lib.filter(x => x.stub && x.kind === 'series' && x.url === lib.find(y => y.id === r.id)?.url)) {
-      await store.del('kv', KEY + x.id).catch(() => {}); lib = lib.filter(y => y !== x);
-    }
-    return r;
+    // (una serie che era salvata solo come link si completa, e tiene il tuo stato, le stelle e le note)
+    let data;
+    try { data = JSON.parse(text.slice(i + 10).trim().split(/\r?\n/)[0]); } catch { data = JSON.parse(text.slice(i + 10)); }
+    return importAo3(data);
   }
   // Nell'app Android: i dati si leggono direttamente da AO3
   if (isNative && ao3Link(text)) {
     try {
-      const r = await importAo3(await readAo3(text));
-      if (r.series) for (const x of lib.filter(x => x.stub && x.kind === 'series' && x.url === lib.find(y => y.id === r.id)?.url)) {
-        await store.del('kv', KEY + x.id).catch(() => {}); lib = lib.filter(y => y !== x);
-      }
-      return r;
+      return await importAo3(await readAo3(text));
     } catch (e) {
       const r = await addByLink(text);
       r.why = e.message === 'login' ? 'login' : 'offline';
@@ -927,30 +966,35 @@ const sleep = async ms => { for (let t0 = Date.now(); Date.now() - t0 < ms && !c
 async function checkUpdates() {
   if (checking) return;
   const st = $('libImportStatus'), stop = $('libCheckStop');
-  const seriesId = e => (String(e.url || '').match(/archiveofourown\.org\/series\/(\d+)/) || [])[1];
-  // prima le fanfic non complete e quelle salvate solo come link, poi le serie, poi tutte le altre (solo per sapere se ci sono ancora)
+  // Prima le serie: la pagina di una serie dice già come stanno tutte le sue fanfic, che così non si
+  // chiedono una per una ad AO3. Poi le fanfic non complete e quelle salvate solo come link, poi le altre
+  // (solo per sapere se ci sono ancora).
   const works = lib.filter(e => e.kind !== 'series' && e.workId);
-  const series = lib.filter(e => e.kind === 'series' && seriesId(e));
+  const series = lib.filter(e => e.kind === 'series' && seriesNum(e.url));
   const todo = [
-    ...works.filter(e => e.complete === false || e.stub).map(e => ({ e, kind: 'w' })),
     ...series.map(e => ({ e, kind: 's' })),
+    ...works.filter(e => e.complete === false || e.stub).map(e => ({ e, kind: 'w' })),
     ...works.filter(e => !(e.complete === false || e.stub)).map(e => ({ e, kind: 'w' }))
   ];
   if (!todo.length) { st.textContent = tr('There\'s nothing from AO3 to check in your library.'); return; }
   checking = { stop: false };
   stop.hidden = false;
   const res = { chapters: 0, newFics: 0, gone: [], login: 0, fails: 0 };
-  let strange = 0, slowDowns = 0, halted = false;
+  const covered = new Set();   // fanfic già viste nella pagina della loro serie
+  const need = x => x.kind === 's' || !covered.has(x.e.workId);
+  let strange = 0, slowDowns = 0, halted = false, done = 0;
   const mark = async (e, gone) => {
     const now = lib.find(x => x.id === e.id);
-    if (!now || now.gone === gone) return;
+    if (!now || (now.gone || '') === gone) return;
     if (gone) now.gone = gone; else delete now.gone;
     await save(now);
   };
   for (const [i, { e, kind }] of todo.entries()) {
     if (checking.stop) break;
-    const left = Math.ceil((todo.length - i) * PACE / 60000);
-    st.textContent = t('Checking AO3… {n} of {total} (about {min} min left). Keep the app open.', { n: i + 1, total: todo.length, min: left });
+    if (!need(todo[i])) continue;
+    const remaining = todo.slice(i).filter(need).length;
+    st.textContent = t('Checking AO3… {n} of {total} (about {min} min left). Keep the app open.', { n: done + 1, total: done + remaining, min: Math.ceil(remaining * PACE / 60000) });
+    done++;
     try {
       if (kind === 'w') {
         const before = e.chaptersDone || 0, wasStub = e.stub;
@@ -960,12 +1004,20 @@ async function checkUpdates() {
         await mark(e, '');
       } else {
         const before = e.works?.length || 0;
-        const r = await importAo3(await seriesData(seriesId(e)));
+        const chBefore = new Map(lib.filter(x => x.workId && !x.stub).map(x => [x.workId, x.chaptersDone || 0]));
+        const data = await seriesData(seriesNum(e.url));
+        const r = await importAo3(data);
         const now = lib.find(x => x.id === r.id);
         if (now && !e.stub && (now.works?.length || 0) > before) res.newFics++;
-        // la voce "solo link" della serie lascia il posto a quella completa
-        if (e.stub && r.id !== e.id) { await store.del('kv', KEY + e.id).catch(() => {}); lib = lib.filter(x => x.id !== e.id); }
-        else await mark(e, '');
+        await mark(now || e, '');
+        for (const w of data.works) {
+          if (!w.workId) continue;
+          covered.add(w.workId);
+          const le = lib.find(x => x.workId === w.workId && x.kind !== 'series');
+          if (!le) continue;
+          if (chBefore.has(w.workId) && (le.chaptersDone || 0) > chBefore.get(w.workId)) res.chapters++;
+          await mark(le, '');
+        }
       }
       strange = 0; slowDowns = 0;
     } catch (err) {
@@ -976,7 +1028,7 @@ async function checkUpdates() {
         // AO3 chiede di rallentare: pausa lunga, poi si riprova la stessa fanfic (o ci si ferma)
         if (++slowDowns > 2) { st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.'); halted = true; break; }
         st.textContent = tr('AO3 asked to slow down: I\'ll wait a minute and a half, then go on.');
-        await sleep(90000); todo.splice(i + 1, 0, { e, kind }); continue;
+        await sleep(90000); done--; todo.splice(i + 1, 0, { e, kind }); continue;
       } else {
         res.fails++;
         if (m === 'strange' && ++strange >= 4) { st.textContent = tr('AO3 isn\'t answering normally right now: I stopped. Try again later.'); halted = true; break; }

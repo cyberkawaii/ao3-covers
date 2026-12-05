@@ -138,6 +138,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 .tag{display:inline-block;font:700 11px var(--ui);padding:2px 7px;border-radius:5px;background:var(--acc);color:var(--acc-ink);margin-left:6px;vertical-align:2px}
 .tag.soft{background:var(--field);color:var(--soft);border:1px solid var(--line)}
 .tag.warn{background:var(--danger);color:#fff}
+small.warn{display:block;color:var(--danger);font-weight:600}
 .gold{color:var(--gold)}
 
 /* libreria */
@@ -412,6 +413,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
         <p id="doneName" translate="no"></p>
         <p class="note" id="doneWeb" data-i18n>In the download notification tap <b>Open</b> and choose <b>Readest</b>. Readest then syncs it to the Xteink as usual.</p>
         <p class="note" id="doneNative" data-i18n hidden>It's saved in <b>Documents › AO3 Covers</b>. In the menu that opens choose <b>Readest</b> (or tap <b>Download again</b> to open the menu again).</p>
+        <p class="notice" id="doneSave" hidden></p>
         <p class="note" id="doneImages" hidden></p>
         <div class="row" style="justify-content:center;margin-top:14px"><button id="againBtn">Download again</button><button id="shareBtn" hidden>Share</button><button class="main" id="nextBtn">Next</button></div>
       </div>
@@ -657,8 +659,8 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
           <ul>
             <li><b>Aggiungere fanfic da AO3</b>: sulla pagina di una fanfic o di una serie, in qualsiasi browser, tocca <b>Condividi</b> → <b>AO3 Covers</b>. L'app legge da AO3 tutti i dati e la mette in libreria, senza segnalibro. Le fanfic visibili solo a chi ha fatto l'accesso ad AO3 non si possono leggere: per quelle resta il link, oppure scaricale e aprile nell'app.</li>
             <li><b>Aggiungi con link</b> e <b>Incolla da AO3</b> prendono anche loro tutti i dati da AO3.</li>
-            <li><b>Controlla aggiornamenti su AO3</b> (nei tre puntini della Libreria) passa tutta la libreria su AO3, una pagina ogni 4 secondi per non disturbare AO3. Prima le fanfic non complete e quelle salvate solo come link, poi le serie, poi tutte le altre. Segna <b>capitoli nuovi</b> e <b>fanfic nuove</b> nelle serie, aggiorna i dati e mette l'etichetta <b>non più su AO3</b> sulle fanfic eliminate o nascoste (i tuoi dati restano). Ti dice quanto manca; tieni l'app aperta, e se vuoi tocca <b>Ferma il controllo</b>. Se AO3 chiede di rallentare, aspetta da solo un minuto e mezzo.</li>
-            <li><b>EPUB pronto</b>: viene salvato in <b>Documenti › AO3 Covers</b> e si apre il menu Condividi: scegli <b>Readest</b>. Anche backup e foglio di calcolo finiscono in quella cartella.</li>
+            <li><b>Controlla aggiornamenti su AO3</b> (nei tre puntini della Libreria) passa tutta la libreria su AO3, una pagina ogni 4 secondi per non disturbare AO3. Prima le serie (la pagina di una serie basta per tutte le sue fanfic, che così non si controllano una per una), poi le fanfic non complete e quelle salvate solo come link, poi tutte le altre. Una serie salvata solo come link, quando arrivano i dati, tiene stato, stelle, note e liste. Segna <b>capitoli nuovi</b> e <b>fanfic nuove</b> nelle serie, aggiorna i dati e mette l'etichetta <b>non più su AO3</b> sulle fanfic eliminate o nascoste (i tuoi dati restano). Ti dice quanto manca; tieni l'app aperta, e se vuoi tocca <b>Ferma il controllo</b>. Se AO3 chiede di rallentare, aspetta da solo un minuto e mezzo.</li>
+            <li><b>EPUB pronto</b>: viene salvato in <b>Documenti › AO3 Covers</b> e si apre il menu Condividi: scegli <b>Readest</b>. Anche backup e foglio di calcolo finiscono in quella cartella. Se un file con lo stesso nome non si può sostituire, l'app lo salva accanto con la data nel nome. Se Documenti proprio non si può usare, te lo dice: il file resta dentro l'app e lo mandi dove vuoi dal menu Condividi.</li>
             <li><b>File da altre app</b>: un HTML o un EPUB si possono mandare all'app con <b>Condividi</b> o <b>Apri con</b> → <b>AO3 Covers</b>. Una foto condivisa mentre scegli la foto di una copertina diventa la foto della copertina.</li>
           </ul>
         </details>
@@ -831,8 +833,8 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
           <ul>
             <li><b>Adding fics from AO3</b>: on a fic's or series' page, in any browser, tap <b>Share</b> → <b>AO3 Covers</b>. The app reads all the details from AO3 and adds it to your library, no bookmark needed. Fics visible only to people logged in to AO3 can't be read: for those the link is saved, or download them and open them in the app.</li>
             <li><b>Add by link</b> and <b>Paste from AO3</b> also get all the details from AO3.</li>
-            <li><b>Check AO3 for updates</b> (in the Library's three dots) goes through your whole library on AO3, one page every 4 seconds so AO3 isn't bothered. First incomplete fics and fics saved as a link only, then series, then all the others. It marks <b>new chapters</b> and <b>new fics</b> in series, updates the details and labels deleted or hidden fics <b>no longer on AO3</b> (your details stay). It tells you how long is left; keep the app open, and tap <b>Stop the check</b> whenever you like. If AO3 asks to slow down, it waits a minute and a half by itself.</li>
-            <li><b>EPUB ready</b>: it's saved in <b>Documents › AO3 Covers</b> and the Share menu opens: choose <b>Readest</b>. Backups and spreadsheets go in that folder too.</li>
+            <li><b>Check AO3 for updates</b> (in the Library's three dots) goes through your whole library on AO3, one page every 4 seconds so AO3 isn't bothered. First series (a series page is enough for all its fics, so they aren't checked one by one), then incomplete fics and fics saved as a link only, then all the others. A series saved as a link only keeps its status, stars, notes and lists when the details arrive. It marks <b>new chapters</b> and <b>new fics</b> in series, updates the details and labels deleted or hidden fics <b>no longer on AO3</b> (your details stay). It tells you how long is left; keep the app open, and tap <b>Stop the check</b> whenever you like. If AO3 asks to slow down, it waits a minute and a half by itself.</li>
+            <li><b>EPUB ready</b>: it's saved in <b>Documents › AO3 Covers</b> and the Share menu opens: choose <b>Readest</b>. Backups and spreadsheets go in that folder too. If a file with the same name can't be replaced, the app saves it next to it with the date in the name. If Documents can't be used at all, it tells you: the file stays inside the app and you send it where you want from the Share menu.</li>
             <li><b>Files from other apps</b>: send an HTML or EPUB to the app with <b>Share</b> or <b>Open with</b> → <b>AO3 Covers</b>. A photo shared while you're choosing a cover's photo becomes the cover photo.</li>
           </ul>
         </details>

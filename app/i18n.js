@@ -177,6 +177,18 @@ const IT = {
     'Per usare una foto condivisa, apri prima una fanfic e inizia a farne la copertina, poi condividi di nuovo la foto.',
   'Backup saved in Documents › AO3 Covers.': 'Backup salvato in Documenti › AO3 Covers.', 'Couldn\'t save the file.': 'Impossibile salvare il file.',
   'Couldn\'t save the spreadsheet.': 'Impossibile salvare il foglio di calcolo.',
+  // salvataggi che non riescono
+  'Couldn\'t save in the app\'s memory (is the phone full?). Your last change may be lost: free some space, then try again.':
+    'Impossibile salvare nella memoria dell’app (il telefono è pieno?). L’ultima modifica potrebbe andare persa: libera un po’ di spazio e riprova.',
+  'Couldn\'t save in Documents: the file is only inside the app. In the menu that opened, send it where you want it (Files, Drive, Readest…).':
+    'Impossibile salvare in Documenti: il file è solo dentro l’app. Nel menu che si è aperto, mandalo dove vuoi (File, Drive, Readest…).',
+  'Couldn\'t save in Documents: the file is only inside the app. Tap “Download” to send it where you want it (Files, Drive, Readest…).':
+    'Impossibile salvare in Documenti: il file è solo dentro l’app. Tocca “Scarica” per mandarlo dove vuoi (File, Drive, Readest…).',
+  'Couldn\'t save the file: try “Download again”. If it keeps failing, restart the app.':
+    'Impossibile salvare il file: prova “Scarica di nuovo”. Se continua a non riuscire, riavvia l’app.',
+  'Couldn\'t save the file: tap “Download” to try again.': 'Impossibile salvare il file: tocca “Scarica” per riprovare.',
+  'try again in a moment.': 'riprova tra poco.',
+  'Not saved: the phone\'s memory may be full.': 'Non salvato: la memoria del telefono potrebbe essere piena.',
   // ricerca foto e personalizzazioni della copertina
   'Same shoot': 'Stesso servizio', 'Show more photos': 'Mostra altre foto', 'Paste a photo': 'Incolla una foto',
   'Newest photos first. Use the buttons above to switch between photos from the same shoot, each member and the group. Scroll and tap the one you like.':

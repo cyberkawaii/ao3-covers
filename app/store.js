@@ -22,6 +22,8 @@ async function tx(store, mode, fn) {
     const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out instanceof IDBRequest ? out.result : undefined);
     t.onerror = () => rej(t.error);
+    // memoria piena: il salvataggio viene annullato senza "errore", e senza questo resterebbe in attesa per sempre
+    t.onabort = () => rej(t.error || new Error('Not saved: the phone\'s memory may be full.'));
   });
 }
 export const get = (store, key) => tx(store, 'readonly', s => s.get(key));
@@ -31,9 +33,10 @@ export async function all(store) {
   const d = await db();
   return new Promise((res, rej) => {
     const out = [];
-    const r = d.transaction(store).objectStore(store).openCursor();
+    const t = d.transaction(store), r = t.objectStore(store).openCursor();
     r.onsuccess = () => { const c = r.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); };
     r.onerror = () => rej(r.error);
+    t.onabort = () => rej(t.error || new Error('aborted'));
   });
 }
 export const clear = store => tx(store, 'readwrite', s => { s.clear(); });
@@ -49,7 +52,8 @@ export async function exportBackup() {
 export async function importBackup(file) {
   const data = JSON.parse(await file.text());
   if (data.app !== 'copertine') throw new Error('This file is not an AO3 Covers backup.');
-  for (const [k, v] of data.kv) await put('kv', k, v);
-  for (const [k, url] of data.photos) await put('photos', k, await (await fetch(url)).blob());
-  return { scelte: data.kv.length, foto: data.photos.length };
+  const kv = Array.isArray(data.kv) ? data.kv : [], photos = Array.isArray(data.photos) ? data.photos : [];
+  for (const [k, v] of kv) await put('kv', k, v);
+  for (const [k, url] of photos) await put('photos', k, await (await fetch(url)).blob());
+  return { scelte: kv.length, foto: photos.length };
 }

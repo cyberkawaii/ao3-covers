@@ -1,5 +1,5 @@
 import { readAO3Html, readEpub, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, absAo3, unpackAppEpub } from './epub.js';
-import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl } from './photos.js';
+import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl, forgetImages } from './photos.js';
 import { TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
 import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare } from './library.js';
@@ -384,6 +384,7 @@ $('peekMore').onclick = () => morePeek();
 
 async function startJob(i, { manual = false } = {}) {
   ji = i; const job = jobs[i];
+  forgetImages();
   const group = groupName(job.meta);
   const ship = parseShip(job.meta);
   const key = shipKey(ship, group);
@@ -665,7 +666,8 @@ async function confirm({ auto = false } = {}) {
       ? (imageReport.added === imageReport.found ? `Images added: ${imageReport.added}.` : `Images added: ${imageReport.added} of ${imageReport.found} (the others couldn't be downloaded, so they stay as links).`)
       : '';
     made = made.filter(x => x.ji !== ji);
-    made.push({ ji, title: job.meta.title, name, file: lastOut, auto, imgNote });
+    const madeItem = { ji, title: job.meta.title, name, file: lastOut, auto, imgNote, saveNote: '' };
+    made.push(madeItem);
     const adj = cur.photoImgs.adj.map(a => ({ ...a }));
     const descOf = (c, adj) => c.kind === 'user' ? { kind: 'user', id: c.id, adj } : { kind: c.kind, imgs: c.imgs, adj };
     let photoDesc, mainDesc;
@@ -678,12 +680,14 @@ async function confirm({ auto = false } = {}) {
     } else photoDesc = mainDesc = descOf(cur.photo, adj);
     await store.put('kv', job.memKey, { photo: photoDesc, tpl: cur.tpl.id, style: { ...cur.style }, date: Date.now() }).catch(() => {});
     if (cur.ship.members.length) await store.put('kv', 'ship:' + cur.key, mainDesc).catch(() => {});
-    await download(lastOut, { share: !auto });
+    const saved = await download(lastOut, { share: !auto });
+    madeItem.saveNote = saveProblem(saved, auto);
     if (auto) return nextJob();
     $('doneName').textContent = name;
     $('doneImages').textContent = imgNote; $('doneImages').hidden = !imgNote;
     $('shareBtn').hidden = isNative || !(navigator.canShare && navigator.canShare({ files: [lastOut] }));
-    $('doneWeb').hidden = isNative; $('doneNative').hidden = !isNative;
+    $('doneWeb').hidden = isNative; $('doneNative').hidden = !isNative || !!madeItem.saveNote;
+    $('doneSave').textContent = madeItem.saveNote; $('doneSave').hidden = !madeItem.saveNote;
     $('nextBtn').textContent = cur.redo || ji + 1 >= jobs.length ? 'Finish' : 'Next fic';
     showStep('done');
   } catch (e) {
@@ -692,17 +696,25 @@ async function confirm({ auto = false } = {}) {
     btn.disabled = false; btn.textContent = 'Confirm';
   }
 }
-// Nel browser: scaricamento. Nell'app Android: salvato in Documenti › AO3 Covers, poi si apre "Condividi" (per Readest)
+// Nel browser: scaricamento. Nell'app Android: salvato in Documenti › AO3 Covers, poi si apre "Condividi" (per Readest).
+// Nell'app restituisce { inDocs } (false = solo nella memoria interna dell'app) oppure { failed: true }.
 async function download(file, { share = true } = {}) {
   if (isNative) {
-    // senza aspettare il menu "Condividi": la schermata finale compare subito
-    saveFile(file, file.name, { share }).catch(() => alertBox('Couldn\'t save the file.'));
-    return;
+    // il menu "Condividi" non si aspetta: la schermata finale compare appena il file è scritto
+    try { return await saveFile(file, file.name, { share }); } catch { return { failed: true }; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+// Nell'app: cosa dire se il file non è finito in Documenti › AO3 Covers ('' = tutto a posto)
+function saveProblem(saved, auto = false) {
+  if (!saved) return '';
+  if (saved.failed) return auto ? tr('Couldn\'t save the file: tap “Download” to try again.') : tr('Couldn\'t save the file: try “Download again”. If it keeps failing, restart the app.');
+  if (saved.inDocs) return '';
+  return auto ? tr('Couldn\'t save in Documents: the file is only inside the app. Tap “Download” to send it where you want it (Files, Drive, Readest…).')
+    : tr('Couldn\'t save in Documents: the file is only inside the app. In the menu that opened, send it where you want it (Files, Drive, Readest…).');
 }
 function alertBox(msg) {
   $('prevNotice').textContent = msg; $('prevNotice').hidden = false;
@@ -805,6 +817,7 @@ function showSummary() {
     const sn = document.createElement('span'); sn.setAttribute('translate', 'no'); sn.textContent = m.name;
     if (m.imgNote) s.append(sn, ' · ', m.imgNote); else s.append(sn);
     txt.append(b, s);
+    if (m.saveNote) { const w = document.createElement('small'); w.className = 'warn'; w.textContent = m.saveNote; txt.append(w); }
     const btns = document.createElement('div'); btns.className = 'row';
     if (m.auto) {
       const ch = document.createElement('button'); ch.textContent = 'Change cover';
@@ -822,8 +835,12 @@ function showSummary() {
 $('nextBtn').onclick = nextJob;
 $('summaryHome').onclick = goHome;
 $('exportBtn').onclick = async () => {
-  try { await download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`)); $('backupStatus').textContent = isNative ? 'Backup saved in Documents › AO3 Covers.' : 'Backup saved to your downloads.'; }
-  catch (e) { $('backupStatus').textContent = 'Couldn\'t save the backup: ' + e.message; }
+  try {
+    const r = await download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`));
+    if (r?.failed) throw new Error(tr('try again in a moment.'));
+    $('backupStatus').textContent = !isNative ? 'Backup saved to your downloads.' : r.inDocs ? 'Backup saved in Documents › AO3 Covers.'
+      : tr('Couldn\'t save in Documents: the file is only inside the app. In the menu that opened, send it where you want it (Files, Drive, Readest…).');
+  } catch (e) { $('backupStatus').textContent = 'Couldn\'t save the backup: ' + e.message; }
 };
 $('importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -900,7 +917,9 @@ document.querySelectorAll('#guideLang button').forEach(b => b.onclick = () => se
 document.querySelectorAll('[data-guide-go]').forEach(b => b.onclick = () => showTab(b.dataset.guideGo));
 // Codice del segnalibro di AO3, da copiare
 document.querySelectorAll('[data-copy-bookmark]').forEach(b => b.onclick = async () => {
-  const code = bookmarkletCode(location.origin + location.pathname.replace(/index\.html$/, ''), getLang());
+  // nell'app Android l'indirizzo della pagina non si apre da un browser: si usa quello del sito
+  const appUrl = isNative ? 'https://cyberkawaii.github.io/ao3-covers/' : location.origin + location.pathname.replace(/index\.html$/, '');
+  const code = bookmarkletCode(appUrl, getLang());
   const out = b.parentElement.querySelector('.bm-status');
   const it = getLang() === 'it';
   try { await navigator.clipboard.writeText(code); out.textContent = it ? 'Codice copiato ✓' : 'Code copied ✓'; }
