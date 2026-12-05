@@ -1,5 +1,5 @@
 import { readAO3Html, readEpub, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, absAo3, unpackAppEpub } from './epub.js';
-import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage } from './photos.js';
+import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl } from './photos.js';
 import { TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
 import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare } from './library.js';
@@ -180,17 +180,32 @@ function addPhotoCard(c, { first = false, select = false, slot = 0 } = {}) {
   if (c.search) b.dataset.search = '1';
   b.title = c.imgs ? c.imgs.map(i => i.label).join(' + ') : '';
   b.append(cv, cap);
+  const span = cap.querySelector('span');
+  // miniatura leggera; se non arriva, la scheda resta e si può riprovare
+  const loadThumb = () => {
+    b.classList.remove('failed'); span.textContent = src;
+    return resolveThumb(c).then(p => {
+      renderPhotoThumb(cv, p);
+      if (select) b.setAttribute('aria-pressed', 'true');
+    }).catch(() => { b.classList.add('failed'); span.textContent = tr('couldn\'t load: tap to retry'); });
+  };
   b.onclick = async () => {
+    if (b.classList.contains('failed')) { loadThumb(); return; }
+    const was = span.textContent; span.textContent = tr('loading…');
     let imgs;
-    try { imgs = await resolvePhoto(c); } catch { b.remove(); return; }
+    try { imgs = await resolvePhoto(c); } catch { b.classList.add('failed'); span.textContent = tr('couldn\'t load: tap to retry'); return; }
+    span.textContent = was;
     rail.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     pick(slot, c, imgs);
   };
   if (first) rail.prepend(b); else rail.append(b);
-  resolvePhoto(c).then(p => {
-    renderPhotoThumb(cv, p);
-    if (select) b.setAttribute('aria-pressed', 'true');
-  }).catch(() => { b.remove(); sl.cands = sl.cands.filter(x => x !== c); });
+  loadThumb();
+}
+// Per le schede: foto piccole (si scaricano in fretta anche sul telefono)
+async function resolveThumb(c) {
+  if (c.kind === 'two' || c.kind === 'user') return resolvePhoto(c);
+  const imgs = await Promise.all(c.imgs.map(i => loadImage(thumbUrl(i.url)).catch(() => loadImage(i.url))));
+  return { imgs, adj: imgs.map((_, i) => ({ zoom: 1, fx: 0.5, fy: 0.28, flip: false, ...(c.adj?.[i] || {}) })) };
 }
 
 /* ---------- seconda foto (es. la ship che diventa principale nei volumi dopo) ---------- */
@@ -680,7 +695,8 @@ async function confirm({ auto = false } = {}) {
 // Nel browser: scaricamento. Nell'app Android: salvato in Documenti › AO3 Covers, poi si apre "Condividi" (per Readest)
 async function download(file, { share = true } = {}) {
   if (isNative) {
-    try { await saveFile(file, file.name, { share }); } catch { alertBox('Couldn\'t save the file.'); }
+    // senza aspettare il menu "Condividi": la schermata finale compare subito
+    saveFile(file, file.name, { share }).catch(() => alertBox('Couldn\'t save the file.'));
     return;
   }
   const a = document.createElement('a');

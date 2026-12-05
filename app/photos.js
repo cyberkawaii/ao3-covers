@@ -246,16 +246,37 @@ export function searchLinks(ship, group, shipName = '') {
 }
 
 /* Caricamento immagini senza "sporcare" il canvas */
+// Miniatura leggera per le schede delle foto (la foto grande si scarica solo quando la scegli)
+export function thumbUrl(url) {
+  return String(url)
+    .replace(/(static\.wikia\.nocookie\.net\/.*\/scale-to-width-down\/)\d+/, '$1400')
+    .replace(/(upload\.wikimedia\.org\/.*\/)\d+px-/, '$1400px-');
+}
+// Al massimo 4 scaricamenti insieme, e un nuovo tentativo se uno non riesce (sul telefono la rete è più lenta)
+let active = 0;
+const waiting = [];
+const takeSlot = () => new Promise(r => { if (active < 4) { active++; r(); } else waiting.push(r); });
+const freeSlot = () => { const next = waiting.shift(); if (next) next(); else active--; };
+async function fetchBlob(src) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await takeSlot();
+    try {
+      const r = await fetch(src);
+      if (r.ok) return await r.blob();
+      if (r.status === 404) throw Object.assign(new Error('Image not available'), { final: true });
+    } catch (e) {
+      if (e.final || attempt === 2) throw e;
+    } finally { freeSlot(); }
+    await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+  }
+  throw new Error('Image not available');
+}
 const cache = new Map();
 export function loadImage(src) {
   if (!cache.has(src)) {
     cache.set(src, (async () => {
       let url = src;
-      if (!src.startsWith('blob:') && !src.startsWith('data:')) {
-        const r = await fetch(src);
-        if (!r.ok) throw new Error('Image not available');
-        url = URL.createObjectURL(await r.blob());
-      }
+      if (!src.startsWith('blob:') && !src.startsWith('data:')) url = URL.createObjectURL(await fetchBlob(src));
       const img = new Image();
       img.decoding = 'async';
       img.src = url;

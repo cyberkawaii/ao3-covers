@@ -143,6 +143,23 @@ const IT = {
   'Read a preview of the fic': 'Leggi un’anteprima della fanfic', 'Show more': 'Mostra altro', 'Chapter': 'Capitolo',
   'Summary:': 'Trama:', 'Relationships:': 'Relazioni:', 'Characters:': 'Personaggi:', 'Tags:': 'Tag:',
   'No text to preview in this file.': 'In questo file non c’è testo da mostrare.',
+  // controllo su AO3 e schede delle foto
+  'New chapters, new fics in series, fics deleted or hidden. Slowly, so AO3 isn\'t bothered': 'Capitoli nuovi, fanfic nuove nelle serie, fanfic eliminate o nascoste. Piano piano, per non disturbare AO3',
+  'couldn\'t load: tap to retry': 'non si carica: tocca per riprovare', 'loading…': 'carico…', 'Stop the check': 'Ferma il controllo',
+  'There\'s nothing from AO3 to check in your library.': 'In libreria non c’è niente di AO3 da controllare.',
+  'Checking AO3… {n} of {total} (about {min} min left). Keep the app open.': 'Controllo AO3… {n} di {total} (mancano circa {min} min). Tieni l’app aperta.',
+  'AO3 asked to slow down: I stopped. Try again later.': 'AO3 ha chiesto di rallentare: controllo interrotto. Riprova più tardi.',
+  'AO3 asked to slow down: I\'ll wait a minute and a half, then go on.': 'AO3 ha chiesto di rallentare: aspetto un minuto e mezzo, poi continuo.',
+  'AO3 isn\'t answering normally right now: I stopped. Try again later.': 'In questo momento AO3 non risponde come al solito: controllo interrotto. Riprova più tardi.',
+  '{n} series have new fics.': 'Ci sono fanfic nuove in {n} serie.',
+  '{n} are no longer on AO3 (deleted or hidden): {list}.': '{n} non sono più su AO3 (eliminate o nascoste): {list}.',
+  '{n} are visible only to people logged in to AO3.': '{n} su AO3 sono visibili solo a chi ha fatto l’accesso.',
+  '{n} couldn\'t be checked: try again later.': '{n} non si sono potute controllare: riprova più tardi.',
+  'Check stopped.': 'Controllo fermato.', 'login only': 'solo con accesso', 'no longer on AO3': 'non più su AO3',
+  'On AO3 this is now visible only to people logged in, so the app can\'t check it. Your details here stay as they are.':
+    'Su AO3 ora è visibile solo a chi ha fatto l’accesso, quindi l’app non può controllarla. I tuoi dati qui restano come sono.',
+  'This is no longer on AO3: it was deleted or hidden by its author. Keep your EPUB copy safe, and your details here stay as they are. If it comes back, the next check removes this notice.':
+    'Non è più su AO3: è stata eliminata o nascosta. Tieni da conto la tua copia EPUB; i tuoi dati qui restano come sono. Se torna, al prossimo controllo questo avviso sparisce.',
   // app Android
   'It\'s saved in <b>Documents › AO3 Covers</b>. In the menu that opens choose <b>Readest</b> (or tap <b>Download again</b> to open the menu again).':
     'È salvato in <b>Documenti › AO3 Covers</b>. Nel menu che si apre scegli <b>Readest</b> (oppure tocca <b>Scarica di nuovo</b> per riaprire il menu).',

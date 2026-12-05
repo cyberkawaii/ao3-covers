@@ -105,10 +105,35 @@ export async function readAo3(text) {
   return { k: 's', name, url: surl, works };
 }
 
-// Capitoli attuali di una fanfic (per il controllo delle WIP)
+// Perché una pagina non ha i dati: solo per chi ha fatto l'accesso, nascosta, o una pagina strana
+// (per esempio un controllo anti-robot): in quel caso non si dice che la fanfic è sparita.
+function failKind(doc) {
+  if (loginNeeded(doc)) return 'login';
+  if (O('#header', doc) && O('#main', doc)) return 'notfound';
+  return 'strange';
+}
+// Dati attuali di una fanfic (per il controllo degli aggiornamenti). Errori: 'HTTP 404' = eliminata
 export async function workChapters(workId) {
   const doc = parse(await fetchText(`${AO3}/works/${workId}?view_adult=true`));
   const d = workPage(doc, workId);
-  if (!d) throw new Error(loginNeeded(doc) ? 'login' : 'notfound');
+  if (!d) throw new Error(failKind(doc));
   return d;
+}
+// Dati attuali di una serie, con tutte le sue fanfic
+export async function seriesData(seriesId, pause = 3000) {
+  const surl = `${AO3}/series/${seriesId}`;
+  const works = [];
+  let name = '';
+  for (let page = 1; page <= 15; page++) {
+    const doc = parse(await fetchText(`${surl}?page=${page}`));
+    if (page === 1) {
+      name = T(O('h2.heading', doc));
+      if (!name) throw new Error(failKind(doc));
+    }
+    const items = Q('li.work.blurb', doc);
+    items.forEach(li => { const b = blurb(li, name, surl, works.length + 1); if (b) works.push(b); });
+    if (!items.length || !O('ol.pagination li.next a[href]', doc)) break;
+    await new Promise(r => setTimeout(r, pause));
+  }
+  return { k: 's', name, url: surl, works };
 }

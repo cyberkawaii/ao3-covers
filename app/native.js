@@ -18,18 +18,17 @@ const base64ToBlob = (b64, type = '') => {
 };
 
 // Salva in Documenti/AO3 Covers e apre "Condividi" (per mandarlo a Readest, a Drive…)
+let docsOk = true;   // se Documenti non si può usare, le volte dopo si va dritti alla memoria dell'app
 export async function saveFile(blob, name, { share = true } = {}) {
   const fs = plug('Filesystem');
   const data = await blobToBase64(blob);
   let uri = '';
-  try {
-    const r = await fs.writeFile({ path: `AO3 Covers/${name}`, data, directory: 'DOCUMENTS', recursive: true });
-    uri = r.uri;
-  } catch {
-    // se la cartella Documenti non si può usare, resta nella memoria dell'app
-    const r = await fs.writeFile({ path: name, data, directory: 'CACHE', recursive: true });
-    uri = r.uri;
+  if (docsOk) {
+    try {
+      uri = (await fs.writeFile({ path: `AO3 Covers/${name}`, data, directory: 'DOCUMENTS', recursive: true })).uri;
+    } catch { docsOk = false; }
   }
+  if (!uri) uri = (await fs.writeFile({ path: name, data, directory: 'CACHE', recursive: true })).uri;
   if (share) {
     try { await plug('Share').share({ title: name, files: [uri], dialogTitle: name }); } catch { /* chiuso senza scegliere */ }
   }

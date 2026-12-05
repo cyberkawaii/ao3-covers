@@ -97,6 +97,7 @@ button.danger{color:var(--danger)}
 .rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px}
 .rail>button{flex:none;width:clamp(140px,38vw,200px);padding:0;border-radius:10px;overflow:hidden;flex-direction:column;align-items:stretch;min-height:0;scroll-snap-align:start;border-width:3px;background:var(--card)}
 .rail>button[aria-pressed=true]{border-color:var(--acc)}
+.rail>button.failed canvas{opacity:.35}.rail>button.failed .cap span{color:var(--danger)}
 .rail canvas{display:block;width:100%;aspect-ratio:2/3;height:auto;background:var(--line)}
 .rail .cap{font:500 12px/1.3 var(--ui);padding:7px 8px;text-align:left;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rail .cap b{color:var(--ink)}
@@ -136,6 +137,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 .summary button{min-height:40px;font-size:14px;padding:0 14px;flex:none}
 .tag{display:inline-block;font:700 11px var(--ui);padding:2px 7px;border-radius:5px;background:var(--acc);color:var(--acc-ink);margin-left:6px;vertical-align:2px}
 .tag.soft{background:var(--field);color:var(--soft);border:1px solid var(--line)}
+.tag.warn{background:var(--danger);color:#fff}
 .gold{color:var(--gold)}
 
 /* libreria */
@@ -430,6 +432,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
         <button class="ibtn" id="libToolsBtn" title="Library tools" aria-label="Library tools"><svg class="ico"><use href="#i-dots"/></svg></button></div>
       <div class="row" id="libPasteBox" hidden style="margin-bottom:6px"><input type="text" id="libPasteIn" placeholder="Paste a fic's AO3 link (or what the bookmark copied)" autocomplete="off"><button class="main" id="libPasteAdd">Add</button></div>
       <p class="status" id="libImportStatus" aria-live="polite" style="margin-top:0"></p>
+      <div class="row" style="margin:0 0 8px"><button id="libCheckStop" hidden>Stop the check</button></div>
       <div class="searchbox"><svg class="ico s" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="libSearch" placeholder="Search title, author, ship, any tag, your notes…" aria-label="Search the library"></div>
       <div class="chips" id="libStatus"></div>
       <div class="row" id="libListTools" hidden style="margin:2px 0 6px"></div>
@@ -475,7 +478,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
   </div>
   <div class="sheet" id="sheetTools" role="dialog" aria-label="Library tools">
     <div class="grab"></div><h3>Library tools</h3>
-    <button id="libCheckBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg><span>Check AO3 for updates<small>New chapters of the fics that aren't complete</small></span></button>
+    <button id="libCheckBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg><span>Check AO3 for updates<small>New chapters, new fics in series, fics deleted or hidden. Slowly, so AO3 isn't bothered</small></span></button>
     <button id="libSelBtn" aria-pressed="false"><svg class="ico"><use href="#i-check"/></svg><span>Select several<small>Change status, lists or queue of many fics at once</small></span></button>
     <button id="libShareBtn"><svg class="ico"><use href="#i-share"/></svg><span>Share this list<small>The fics you see now, as text for a chat</small></span></button>
     <button id="libHideBtn"><svg class="ico"><use href="#i-eyeoff"/></svg><span>Hide tags<small>Fics with these tags won't show</small></span></button>
@@ -654,7 +657,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
           <ul>
             <li><b>Aggiungere fanfic da AO3</b>: sulla pagina di una fanfic o di una serie, in qualsiasi browser, tocca <b>Condividi</b> → <b>AO3 Covers</b>. L'app legge da AO3 tutti i dati e la mette in libreria, senza segnalibro. Le fanfic visibili solo a chi ha fatto l'accesso ad AO3 non si possono leggere: per quelle resta il link, oppure scaricale e aprile nell'app.</li>
             <li><b>Aggiungi con link</b> e <b>Incolla da AO3</b> prendono anche loro tutti i dati da AO3.</li>
-            <li><b>Controlla aggiornamenti su AO3</b> (nei tre puntini della Libreria) guarda su AO3 le fanfic non complete e segna “capitoli nuovi” quelle aggiornate. Completa anche le fanfic salvate solo come link. Va piano apposta, per non disturbare AO3.</li>
+            <li><b>Controlla aggiornamenti su AO3</b> (nei tre puntini della Libreria) passa tutta la libreria su AO3, una pagina ogni 4 secondi per non disturbare AO3. Prima le fanfic non complete e quelle salvate solo come link, poi le serie, poi tutte le altre. Segna <b>capitoli nuovi</b> e <b>fanfic nuove</b> nelle serie, aggiorna i dati e mette l'etichetta <b>non più su AO3</b> sulle fanfic eliminate o nascoste (i tuoi dati restano). Ti dice quanto manca; tieni l'app aperta, e se vuoi tocca <b>Ferma il controllo</b>. Se AO3 chiede di rallentare, aspetta da solo un minuto e mezzo.</li>
             <li><b>EPUB pronto</b>: viene salvato in <b>Documenti › AO3 Covers</b> e si apre il menu Condividi: scegli <b>Readest</b>. Anche backup e foglio di calcolo finiscono in quella cartella.</li>
             <li><b>File da altre app</b>: un HTML o un EPUB si possono mandare all'app con <b>Condividi</b> o <b>Apri con</b> → <b>AO3 Covers</b>. Una foto condivisa mentre scegli la foto di una copertina diventa la foto della copertina.</li>
           </ul>
@@ -828,7 +831,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
           <ul>
             <li><b>Adding fics from AO3</b>: on a fic's or series' page, in any browser, tap <b>Share</b> → <b>AO3 Covers</b>. The app reads all the details from AO3 and adds it to your library, no bookmark needed. Fics visible only to people logged in to AO3 can't be read: for those the link is saved, or download them and open them in the app.</li>
             <li><b>Add by link</b> and <b>Paste from AO3</b> also get all the details from AO3.</li>
-            <li><b>Check AO3 for updates</b> (in the Library's three dots) looks up your incomplete fics on AO3 and marks the updated ones “new chapters”. It also fills in fics saved as a link only. It goes slowly on purpose, so it doesn't bother AO3.</li>
+            <li><b>Check AO3 for updates</b> (in the Library's three dots) goes through your whole library on AO3, one page every 4 seconds so AO3 isn't bothered. First incomplete fics and fics saved as a link only, then series, then all the others. It marks <b>new chapters</b> and <b>new fics</b> in series, updates the details and labels deleted or hidden fics <b>no longer on AO3</b> (your details stay). It tells you how long is left; keep the app open, and tap <b>Stop the check</b> whenever you like. If AO3 asks to slow down, it waits a minute and a half by itself.</li>
             <li><b>EPUB ready</b>: it's saved in <b>Documents › AO3 Covers</b> and the Share menu opens: choose <b>Readest</b>. Backups and spreadsheets go in that folder too.</li>
             <li><b>Files from other apps</b>: send an HTML or EPUB to the app with <b>Share</b> or <b>Open with</b> → <b>AO3 Covers</b>. A photo shared while you're choosing a cover's photo becomes the cover photo.</li>
           </ul>
