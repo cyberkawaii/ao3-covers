@@ -1,0 +1,55 @@
+// Memoria locale del telefono (IndexedDB): scelte per ship e fanfic, foto personali, file condivisi.
+// Niente lascia il telefono, salvo quando esporti tu una copia di sicurezza.
+
+const DB = 'copertine', VER = 1;
+let dbp;
+export function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open(DB, VER);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      for (const s of ['kv', 'photos', 'inbox']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode);
+    const out = fn(t.objectStore(store));
+    t.oncomplete = () => res(out instanceof IDBRequest ? out.result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+export const get = (store, key) => tx(store, 'readonly', s => s.get(key));
+export const put = (store, key, val) => tx(store, 'readwrite', s => { s.put(val, key); });
+export const del = (store, key) => tx(store, 'readwrite', s => { s.delete(key); });
+export async function all(store) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const out = [];
+    const r = d.transaction(store).objectStore(store).openCursor();
+    r.onsuccess = () => { const c = r.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); };
+    r.onerror = () => rej(r.error);
+  });
+}
+export const clear = store => tx(store, 'readwrite', s => { s.clear(); });
+
+const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+export async function exportBackup() {
+  const kv = await all('kv');
+  const photos = [];
+  for (const [k, b] of await all('photos')) photos.push([k, await blobToDataUrl(b)]);
+  return new Blob([JSON.stringify({ app: 'copertine', version: 1, date: new Date().toISOString(), kv, photos })], { type: 'application/json' });
+}
+export async function importBackup(file) {
+  const data = JSON.parse(await file.text());
+  if (data.app !== 'copertine') throw new Error('This file is not an AO3 Covers backup.');
+  for (const [k, v] of data.kv) await put('kv', k, v);
+  for (const [k, url] of data.photos) await put('photos', k, await (await fetch(url)).blob());
+  return { scelte: data.kv.length, foto: data.photos.length };
+}

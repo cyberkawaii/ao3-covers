@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AO3 Covers</title>
+<meta name="theme-color" content="#990000">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Bebas+Neue&family=Caveat:wght@600&family=Cormorant+Garamond:ital,wght@1,500&family=DM+Serif+Display&family=Inter:wght@500;700&family=Playfair+Display:wght@700&family=Special+Elite&display=swap">
+<style>
+/* Stile “Archivio”: i colori di AO3 di giorno, nero OLED con accenti lilla di notte.
+   Il tema segue il telefono; il pulsante in alto lo fissa su giorno o notte (data-theme sull'html). */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f2f2,#000);--card:light-dark(#fff,#0b0910);--ink:light-dark(#2a2a2a,#ece8f4);
+  --soft:light-dark(#6b6b6b,#9e96ad);--line:light-dark(#dddddd,#262031);--field:light-dark(#f3f3f3,#14111b);
+  --acc:light-dark(#990000,#b18cff);--acc2:light-dark(#990000,#c3a6ff);--acc-ink:light-dark(#fff,#16101f);
+  --accSoft:light-dark(#f6e3e3,#241a38);--hd:light-dark(#990000,#000);--hdInk:light-dark(#fff,#ece8f4);
+  --gold:light-dark(#b07d00,#e8c25a);--danger:light-dark(#b3261e,#ff8a80);
+  --serif:Georgia,"Times New Roman",serif;--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --navH:66px}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico.s{width:18px;height:18px}
+
+/* barra in alto */
+.appbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);padding-top:calc(10px + env(safe-area-inset-top));
+  background:var(--hd);color:var(--hdInk);border-bottom:3px solid light-dark(#5e0000,#262031)}
+.appbar .logo{width:40px;height:40px;flex:none}
+.brand{flex:1;line-height:1.1}
+h1{font:700 21px/1.1 var(--serif);margin:0;letter-spacing:.2px}
+.brand p{margin:2px 0 0;font-size:12px;opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtn{width:42px;height:42px;min-height:0;padding:0;border-radius:12px;border:0;background:transparent;color:inherit;display:grid;place-items:center;flex:none}
+.ibtn:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.appbar .langbtn{min-height:34px;padding:0 12px;font-size:13px;border-radius:999px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 45%,transparent)}
+
+/* barra in basso */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;height:calc(var(--navH) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+  background:light-dark(#fff,#000);border-top:1px solid var(--line)}
+.tabs button{flex:1;flex-direction:column;gap:3px;min-height:0;height:100%;padding:0;border:0;border-radius:0;background:none;color:var(--soft);font:600 11px var(--ui)}
+.tabs .pill{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;position:relative;transition:background .15s}
+.tabs button[aria-current=page]{color:var(--acc2)}
+.tabs button[aria-current=page] .pill{background:var(--accSoft)}
+.tabs .badge{position:absolute;top:-3px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:var(--acc-ink);font:700 10.5px/18px var(--ui)}
+.tabs .badge:empty{display:none}
+/* sui siti gratuiti Netlify mette il suo riquadro in basso a destra: la barra sale e lo lascia sotto */
+:root.nl-badge{--navH:128px}
+:root.nl-badge .tabs{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+:root.nl-badge .tabs button{height:66px}
+
+main{padding:14px max(4vw,12px) calc(var(--navH) + 40px + env(safe-area-inset-bottom));max-width:980px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:0 0 14px}
+h2{font:700 23px/1.2 var(--serif);margin:0 0 10px}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:180px;border:2px dashed var(--line);border-radius:10px;text-align:center;padding:20px;cursor:pointer;background:var(--field)}
+.drop.over{border-color:var(--acc)}
+.drop .ico{width:40px;height:40px;color:var(--acc2);stroke-width:1.5}
+.drop b{font:700 19px var(--serif)}.drop span{color:var(--soft);font-size:14px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+
+/* pulsanti: principale pieno, normale chiaro, “ghost” solo testo */
+button,.btn{font:600 15px var(--ui);min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:hover,.btn:hover{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}
+button.main,.btn.main{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700}
+button.main:hover,.btn.main:hover{filter:brightness(1.08)}
+button.ghost{background:none;border-color:transparent;padding:0 8px;color:var(--ink)}
+button:focus-visible,.btn:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.danger{color:var(--danger)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.opt:first-of-type{border-top:0}
+.opt input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--acc);flex:none}
+.opt small{display:block;color:var(--soft)}
+.note{color:var(--soft);font-size:14px;margin:8px 0 0}
+#queue{list-style:none;padding:0;margin:12px 0 0}
+#queue li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+#queue li.err{color:var(--danger)}
+.ficbar{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ficbar h2{margin:0}.ficbar p{margin:2px 0 0;color:var(--soft);font-size:14px}
+.peek{margin:10px 0 4px;border-top:1px solid var(--line);padding-top:6px}
+.peek>summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--acc2)}
+.peek select{flex:1;min-width:0}
+#peekInfo{font-size:14px;color:var(--soft);margin-bottom:8px}#peekInfo p{margin:0 0 6px}#peekInfo b{color:var(--ink)}
+.peektext{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 14px;margin-top:8px;font:16px/1.6 var(--serif);background:var(--field)}
+.peektext p{margin:10px 0}.peektext h3{font-size:17px;margin:14px 0 6px}
+.peektext:empty{display:none}
+#peekMore{margin-top:8px}
+.steps{display:flex;gap:6px;margin:14px 0 4px;overflow-x:auto;scrollbar-width:none}
+.steps button{min-height:40px;font-size:14px;white-space:nowrap;padding:0 14px;flex:none;border-radius:999px;background:none}
+.steps button[aria-current=step]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px}
+.rail>button{flex:none;width:clamp(140px,38vw,200px);padding:0;border-radius:10px;overflow:hidden;flex-direction:column;align-items:stretch;min-height:0;scroll-snap-align:start;border-width:3px;background:var(--card)}
+.rail>button[aria-pressed=true]{border-color:var(--acc)}
+.rail canvas{display:block;width:100%;aspect-ratio:2/3;height:auto;background:var(--line)}
+.rail .cap{font:500 12px/1.3 var(--ui);padding:7px 8px;text-align:left;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail .cap b{color:var(--ink)}
+.status{color:var(--soft);font-size:14px;min-height:21px;margin:4px 0}
+.preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 14px}
+.preview figure{margin:0}.preview canvas{width:100%;height:auto;border-radius:8px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.preview figcaption{font-size:13px;color:var(--soft);margin-top:6px}
+#einkCanvas{image-rendering:pixelated}
+.notice{background:var(--accSoft);border-left:4px solid var(--acc);border-radius:8px;padding:10px 14px;font-size:14px;margin:0 0 12px}
+.done{text-align:center;padding:10px 0}
+.done p{margin:6px 0}
+.shipname{margin:0 0 10px}.shipname label{font-weight:700;font-size:14px;display:block;margin-bottom:6px}
+.shipname small{color:var(--soft);font-size:13px;display:block;margin-top:4px}
+input[type=text],input[type=search],input[type=number],textarea,select{font:16px var(--ui);min-height:46px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+input[type=text]{flex:1 1 180px}
+input[type=text]:focus-visible,input[type=search]:focus-visible,input[type=number]:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+input[type=search]{width:100%}
+textarea{width:100%;padding:10px 14px;resize:vertical;line-height:1.45}
+select{padding:0 12px;flex:1 1 220px;max-width:100%}
+.ctl{margin:0 0 10px}.ctl>span{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:38px;font-size:14px;padding:0 14px;white-space:nowrap;border-radius:999px;background:var(--card)}
+.chips button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.chips .sw{width:16px;height:16px;border-radius:50%;border:1px solid rgba(128,128,128,.5);flex:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.adjust{border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px;background:var(--field)}
+.zoom{display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;margin:8px 0 12px}
+.zoom input{flex:1;accent-color:var(--acc);height:32px}
+#bigCanvas.dragging{cursor:grabbing}.adjusting #bigCanvas{cursor:grab;touch-action:none;outline:3px solid var(--acc)}
+.second{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.second h3{font:700 19px/1.2 var(--serif);margin:0 0 10px}
+.summary{list-style:none;padding:0;margin:10px 0 0}
+.summary li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.summary li:first-child{border-top:0}
+.summary b{display:block;font-size:15px}.summary small{color:var(--soft);font-size:13px;display:block;word-break:break-word}
+.summary button{min-height:40px;font-size:14px;padding:0 14px;flex:none}
+.tag{display:inline-block;font:700 11px var(--ui);padding:2px 7px;border-radius:5px;background:var(--acc);color:var(--acc-ink);margin-left:6px;vertical-align:2px}
+.tag.soft{background:var(--field);color:var(--soft);border:1px solid var(--line)}
+.gold{color:var(--gold)}
+
+/* libreria */
+.libhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.libhead h2{margin:0;flex:1;display:flex;align-items:center;gap:8px}
+.libhead h2 .ico{color:var(--acc2)}
+.libhead .ibtn{color:var(--ink)}
+.searchbox{position:relative}
+.searchbox .ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--soft);pointer-events:none}
+.searchbox input{padding-left:42px}
+#libStatus{margin-top:10px}
+#libTags button.on,#libHideChips button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.libbar{display:flex;gap:6px;align-items:center;margin:4px 0 2px}
+.libbar select{flex:1 1 auto;min-height:40px;font-size:14px;background:none;border-color:transparent;padding:0 6px;font-weight:600;max-width:60%}
+.libbar .ghost{font-size:14px;min-height:40px;margin-left:auto;color:var(--acc2)}
+.lib{list-style:none;padding:0;margin:6px 0 0}
+.lib li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}
+.lib li:first-child{border-top:0}
+.lib .it{flex:1;display:flex;gap:12px;text-align:left;justify-content:flex-start;align-items:flex-start;border:0;border-radius:10px;padding:12px 4px;min-height:0;font-weight:500;background:none}
+.lib img,.ph{width:56px;aspect-ratio:2/3;border-radius:5px;object-fit:cover;flex:none;background:var(--line);box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.ph{display:flex;align-items:center;justify-content:center;font:700 24px var(--serif);color:var(--soft);background:var(--field)}
+.lib .t b{display:block;font:700 15.5px/1.3 var(--serif);margin-bottom:2px}
+.lib .t b .tag{font-family:var(--ui)}
+.lib .t small{display:block;color:var(--soft);font-size:13px;line-height:1.45}
+.lib .t .ship{color:var(--acc2);text-decoration:underline dotted;text-underline-offset:2px}
+.lib .t .st{color:var(--acc2);font-weight:700}
+.lib .ao3{flex:none;min-height:34px;padding:0 10px;font-size:12px;border-radius:6px;background:none;color:var(--soft)}
+.lib.parts{border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.lib.parts .it{padding:8px 2px}
+.lib .it:disabled{opacity:1}
+.lib .chk{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font-weight:700;align-self:center;font-size:15px}
+.lib li.picked{background:var(--accSoft);border-radius:10px}
+.lib li.picked .chk{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.qbtns{display:flex;flex-direction:column;gap:4px}.qbtns button{min-height:38px;width:44px;padding:0}
+.selbar{position:sticky;bottom:calc(var(--navH) + 10px + env(safe-area-inset-bottom));z-index:5;margin-top:10px;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.selhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.selhead b{flex:1;min-width:110px}
+.selbar button{min-height:40px;font-size:14px;padding:0 14px}
+.selpanel{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.selbar .note{margin:8px 0 0}
+.fab{position:fixed;right:max(16px,calc(50vw - 474px));bottom:calc(var(--navH) + 16px + env(safe-area-inset-bottom));z-index:20;min-height:54px;padding:0 20px 0 16px;border-radius:14px;
+  background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+#libDetail:not([hidden])~.fab{display:none}
+
+/* scheda della fanfic */
+.dhead{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
+.dhead img.big,.dhead .ph.big{width:110px;font-size:44px}
+.dhead h2{margin:0}.dhead .by{margin:4px 0;font-style:italic}
+.stars{display:flex;gap:2px}
+.stars button{min-height:46px;width:46px;padding:0;border:0;background:none;font-size:30px;color:var(--line)}
+.stars button.on{color:var(--gold)}
+.prog input{width:76px;text-align:center;padding:0 6px}
+.prog button{width:46px;padding:0;font-size:20px}
+.tg h3,#libStats h3{font:700 12.5px var(--ui);text-transform:uppercase;letter-spacing:.06em;color:var(--soft);margin:18px 0 8px}
+.tagwrap{display:flex;flex-wrap:wrap;gap:6px}
+.tagwrap button{min-height:34px;font:500 13px/1.25 var(--ui);padding:6px 11px;text-align:left;border-radius:6px;background:var(--card);color:var(--acc2)}
+.sum{margin:0;white-space:pre-line;font-size:15px}
+.editf{display:block}.editf input,.editf select,.editf textarea{width:100%}
+
+/* statistiche */
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nums div{background:var(--field);border-radius:10px;padding:10px 6px;text-align:center}
+.nums b{display:block;font:700 24px/1.1 var(--serif);color:var(--acc2)}.nums small{color:var(--soft);font-size:12px}
+.donut{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.donut svg{flex:none}
+.legend{list-style:none;margin:0;padding:0;font-size:14px;flex:1 1 150px}
+.legend li{display:flex;align-items:center;gap:8px;padding:3px 0}
+.legend i{width:11px;height:11px;border-radius:3px;flex:none}
+.legend span{margin-left:auto;color:var(--soft);font-variant-numeric:tabular-nums}
+.hbars button{display:grid;grid-template-columns:minmax(0,38%) 1fr 34px;gap:10px;align-items:center;width:100%;min-height:34px;padding:2px 0;border:0;background:none;font:500 13.5px var(--ui);text-align:left;color:var(--ink);border-radius:6px}
+.hbars em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbars s{display:block;height:10px;border-radius:10px;background:var(--acc);text-decoration:none;min-width:4px}
+.hbars span{color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
+.cols{display:flex;align-items:flex-end;gap:5px;height:90px;padding-top:16px}
+.cols div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.cols i{display:block;width:100%;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px}
+.cols div:nth-child(odd) i{opacity:.7}
+.cols b{font:600 10px var(--ui);color:var(--soft)}
+.colLab{display:flex;gap:5px;font-size:10.5px;color:var(--soft);margin-top:4px}
+.colLab span{flex:1;text-align:center;white-space:nowrap}
+.empty{padding:20px 0;text-align:center;color:var(--soft)}
+
+/* fogli che salgono dal basso (menu) */
+.sheet-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:560px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;border:1px solid var(--line);border-bottom:0;
+  padding:8px 8px calc(16px + env(safe-area-inset-bottom));transform:translateY(110%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
+.sheet.open{transform:none;visibility:visible;transition:transform .22s ease}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--line);margin:4px auto 10px}
+.sheet h3{font:700 12.5px var(--ui);color:var(--soft);margin:0 12px 6px;text-transform:uppercase;letter-spacing:.06em}
+.sheet button,.sheet .btn{display:flex;width:100%;justify-content:flex-start;align-items:center;gap:14px;border:0;background:none;color:var(--ink);font:500 16px var(--ui);padding:10px 12px;min-height:54px;border-radius:12px;text-align:left}
+.sheet button:hover,.sheet .btn:hover{background:var(--field)}
+.sheet .ico{color:var(--acc2)}
+.sheet small{display:block;font-size:13px;color:var(--soft);font-weight:400}
+
+/* guida */
+#guideLang button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.guide .lead{font-size:16px;margin:12px 0 14px}
+.guide details{border-top:1px solid var(--line);padding:4px 0}
+.guide summary{font:700 19px/1.3 var(--serif);cursor:pointer;padding:10px 0;list-style-position:outside}
+.guide summary::marker{color:var(--acc)}
+.guide ol,.guide ul{margin:0 0 12px;padding-left:22px}
+.guide li{margin:6px 0;font-size:15px}
+.guide details>p{font-size:15px;margin:0 0 12px}
+.guide h3{font:700 15px var(--ui);margin:14px 0 4px}
+.guide b{color:light-dark(#1d1d1d,#fff)}
+.updatebar{position:fixed;left:12px;right:12px;bottom:calc(var(--navH) + 12px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;z-index:50;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.updatebar span{flex:1 1 180px;font-size:15px}
+.adjusting #batchRow{display:none}
+[hidden]{display:none!important}
+@media (max-width:600px){.preview{gap:10px}.card{padding:16px 14px}}
+@media (max-width:359px){.brand p{display:none}}
+#libImportStatus:empty{min-height:0;margin:0}
+#library{padding-bottom:60px}
+.libbar .ghost{white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.rail>button{transition:transform .15s}.rail>button:active{transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet.open{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M3 5.5c3-1.2 6-1 9 1 3-2 6-2.2 9-1V19c-3-1.2-6-1-9 1-3-2-6-2.2-9-1z"/><path d="M12 6.5V20"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="5" width="3" height="12" rx="1"/><rect x="16" y="8" width="3" height="9" rx="1"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.5"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="18.5" r="1.2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3c5 0 7 10 12 10h3M18 14l3 3-3 3M3 17h3c1.7 0 3-1 4.2-2.6M13.8 9.6C15 8 16.3 7 18 7h3M18 4l3 3-3 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.5l2.8 2.8L16.5 9"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 8.5 4.5 9.5 7-.4 1-1.2 2.3-2.4 3.5M6.6 6.6C4.6 8 3.2 10.1 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/><path d="M14 3v7l-2-1.5L10 10V3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 8.5l5-5 5 5M5 20h14"/></symbol>
+</svg>
+<header class="appbar">
+  <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor" opacity=".16"/><rect x="9" y="6" width="20" height="28" rx="2.5" fill="#fff"/><rect x="9" y="6" width="4" height="28" rx="1.5" fill="#dcd0d0"/><path d="M21 6h6v12l-3-2.4-3 2.4z" fill="var(--acc)"/><path d="M16 25h9M16 28.5h6" stroke="var(--acc)" stroke-width="1.6" stroke-linecap="round"/><path d="M31.5 24.5l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z" fill="#fff"/></svg>
+  <div class="brand"><h1 translate="no">AO3 Covers</h1><p>covers for your fanfiction, all on your phone</p></div>
+  <button class="ibtn" id="themeBtn" title="Theme: automatic" aria-label="Theme: automatic"><svg class="ico"><use href="#i-auto"/></svg></button>
+  <button class="langbtn" id="langBtn" translate="no" aria-label="Lingua / Language">Italiano</button>
+</header>
+<nav class="tabs" aria-label="Sections">
+  <button id="tabCovers" aria-current="page"><span class="pill"><svg class="ico"><use href="#i-img"/></svg></span><span>Covers</span></button>
+  <button id="tabLib"><span class="pill"><svg class="ico"><use href="#i-lib"/></svg><span class="badge" id="tabLibN" translate="no"></span></span><span>Library</span></button>
+  <button id="tabStats"><span class="pill"><svg class="ico"><use href="#i-chart"/></svg></span><span>Stats</span></button>
+  <button id="tabGuide"><span class="pill"><svg class="ico"><use href="#i-help"/></svg></span><span>Guide</span></button>
+</nav>
+<main>
+  <section id="home">
+    <div class="card">
+      <label class="drop" id="drop">
+        <svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>
+        <b>Choose one or more fics</b>
+        <span>An HTML file downloaded from AO3, or an EPUB that needs a cover</span>
+        <span class="btn main" style="margin-top:8px">Open files</span>
+        <input type="file" id="fileIn" multiple accept=".html,.htm,.epub,text/html,application/epub+zip">
+      </label>
+      <ul id="queue"></ul>
+      <div class="row" id="queueActions" hidden style="margin-top:10px"><button class="main" id="startBtn">Start</button><button id="clearBtn">Clear</button></div>
+    </div>
+    <div class="card">
+      <h2>Options</h2>
+      <label class="opt"><input type="checkbox" id="o-badgeRating"><span>Rating on the cover<small>A letter in the corner: G, T, M, E</small></span></label>
+      <label class="opt"><input type="checkbox" id="o-badgeWip"><span>“WIP” mark when the fic is still in progress</span></label>
+      <label class="opt"><input type="checkbox" id="o-badgeWords"><span>Word count on the cover</span></label>
+      <label class="opt"><input type="checkbox" id="o-notesAtEnd"><span>Move the author's opening notes to the end of the book<small>Otherwise they stay on the info page at the start</small></span></label>
+      <label class="opt"><input type="checkbox" id="o-embedImages"><span>Put the fic's images inside the book<small>Images in AO3 HTML are links to other sites, so they don't show on the Xteink without internet. This downloads them into the EPUB. Only the sites hosting the images are contacted; your fic never leaves the phone.</small></span></label>
+      <label class="opt"><input type="checkbox" id="o-autoUpdate"><span>Update recognized fics straight away<small>When a fic already has a cover (for example a WIP with new chapters), the new EPUB is made with the same cover, without asking</small></span></label>
+      <label class="opt"><input type="checkbox" id="o-mergeSeries"><span>Merge the parts of a series into one book<small>When you pick several parts of the same series together. To add a new part to a series book you already made, pick that EPUB together with the new part's HTML: this always works, even with this option off.</small></span></label>
+    </div>
+    <div class="card">
+      <h2>Backup</h2>
+      <p class="note" style="margin-top:0">Your library, the photos chosen for each ship and your own photos are saved only on this phone. Save a backup now and then, so you get them back if the browser data is cleared.</p>
+      <div class="row" style="margin-top:12px"><button id="exportBtn">Save backup</button><label class="btn">Restore backup<input type="file" id="importIn" accept=".json,application/json"></label></div>
+      <p class="status" id="backupStatus" aria-live="polite"></p>
+    </div>
+    <p class="note">Privacy: your fic files never leave your phone. To find photos, the app only sends the idols' names to Wikipedia, Wikimedia Commons, the Fandom K-pop wiki and Fanlore. If you turn on the images option, it also downloads the fic's images from the sites hosting them.</p>
+  </section>
+
+  <section id="work" hidden>
+    <div class="card">
+      <div class="ficbar">
+        <div><h2 id="ficTitle" translate="no"></h2><p id="ficSub" translate="no"></p></div>
+        <span class="note" id="ficCount"></span>
+      </div>
+      <details class="peek" id="peek"><summary>Read a preview of the fic</summary>
+        <div id="peekInfo"></div>
+        <div class="row" id="peekPick" hidden><select id="peekSel" translate="no" aria-label="Chapter"></select></div>
+        <div class="peektext" id="peekText" translate="no"></div>
+        <button id="peekMore" hidden>Show more</button>
+      </details>
+      <nav class="steps" aria-label="Steps">
+        <button data-step="photo">1 · Photo</button><button data-step="tpl">2 · Design</button><button data-step="prev">3 · Preview</button>
+      </nav>
+    </div>
+
+    <div class="card" id="step-photo">
+      <h2>Choose the photo</h2>
+      <div class="shipname">
+        <label for="shipNameIn">Ship name</label>
+        <div class="row"><input id="shipNameIn" type="text" placeholder="e.g. Minsung" autocomplete="off"><button id="shipSearchBtn">Search again</button></div>
+        <small id="shipNameHint">I look it up on Fanlore, and you can correct it. It's used for the Pinterest and X searches.</small>
+      </div>
+      <p class="status" id="photoStatus" aria-live="polite"></p>
+      <div class="chips" id="photoFilter"></div>
+      <div class="rail" id="photoRail"></div>
+      <div class="row" id="photoMoreRow" hidden style="margin:-6px 0 12px"><button id="photoMore">Show more photos</button></div>
+      <div class="row">
+        <label class="btn">Use my own photo<input type="file" id="userPhotoIn" accept="image/*"></label>
+        <button id="pastePhoto" hidden>Paste a photo</button>
+        <a class="btn" id="pinLink" target="_blank" rel="noopener">Search Pinterest</a>
+        <a class="btn" id="xLink" target="_blank" rel="noopener">Search X</a>
+      </div>
+      <p class="note">On Pinterest or X, long-press a photo and save it, then come back here and tap “Use my own photo”. It will be remembered for this ship.</p>
+      <div class="row" id="addSecondRow" hidden style="margin-top:12px"><button id="addSecondBtn">+ Add a second photo</button></div>
+      <div class="second" id="second" hidden>
+        <h3 id="secondTitle">Second photo</h3>
+        <div class="ctl"><span>Ship for the second photo</span>
+          <div class="row"><select id="ship2Sel"></select></div>
+        </div>
+        <p class="status" id="photoStatus2" aria-live="polite"></p>
+        <div class="chips" id="photoFilter2"></div>
+        <div class="rail" id="photoRail2"></div>
+        <div class="row" id="photoMoreRow2" hidden style="margin:-6px 0 12px"><button id="photoMore2">Show more photos</button></div>
+        <div class="row">
+          <label class="btn">Use my own photo<input type="file" id="userPhotoIn2" accept="image/*"></label>
+          <button id="pastePhoto2" hidden>Paste a photo</button>
+          <a class="btn" id="pinLink2" target="_blank" rel="noopener">Search Pinterest</a>
+          <a class="btn" id="xLink2" target="_blank" rel="noopener">Search X</a>
+        </div>
+        <div class="ctl" style="margin-top:14px"><span>How to place them on the cover</span><div class="chips" id="splitChips"></div></div>
+        <div class="row" style="margin-top:6px"><button class="main" id="photoNext" disabled>Next</button><button id="removeSecondBtn">Remove the second photo</button></div>
+      </div>
+    </div>
+
+    <div class="card" id="step-tpl" hidden>
+      <div class="ficbar" style="margin-bottom:10px"><h2>Choose the design</h2>
+        <button class="main" id="randomBtn"><svg class="ico s" aria-hidden="true"><use href="#i-shuffle"/></svg>Surprise me</button></div>
+      <div class="ctl"><span>Color</span><div class="chips" id="colorChips"></div></div>
+      <div class="ctl"><span>Title font</span><div class="chips" id="fontChips"></div></div>
+      <div class="ctl"><span>Photo effect</span><div class="chips" id="fxChips"></div></div>
+      <div class="ctl"><span>Title size</span><div class="chips" id="sizeChips"></div></div>
+      <div class="ctl"><span>Title letters</span><div class="chips" id="caseChips"></div></div>
+      <p class="note" style="margin:0 0 8px">Tap a design to see it big.</p>
+      <div class="rail" id="tplRail"></div>
+    </div>
+
+    <div class="card" id="step-prev" hidden>
+      <h2>Preview</h2>
+      <p class="notice" id="prevNotice" hidden></p>
+      <div class="preview">
+        <figure><canvas id="bigCanvas"></canvas><figcaption>As it looks in Readest</figcaption></figure>
+        <figure><canvas id="einkCanvas"></canvas><figcaption>Xteink simulation (grayscale, approximate)</figcaption></figure>
+      </div>
+      <div class="adjust" id="adjustPanel" hidden>
+        <p class="note" style="margin-top:0">Drag the cover on the left to move the photo. Use the zoom to enlarge it and crop the edges.</p>
+        <div class="chips" id="adjWhich"></div>
+        <label class="zoom">Zoom <input type="range" id="adjZoom" min="0" max="1" step="0.001" value="0"></label>
+        <div class="row"><button id="adjFlip">Mirror</button><button id="adjReset">Reset</button><button class="main" id="adjDone">Done</button></div>
+      </div>
+      <label class="opt" id="batchRow" hidden style="border-top:0;padding-top:0"><input type="checkbox" id="batchIn"><span><span id="batchText">Use this design for the next fic too</span><small>For each one you only choose the photo, then it goes straight to the preview</small></span></label>
+      <div class="row" id="prevActions"><button data-goto="photo">Change photo</button><button data-goto="tpl">Change design</button><button id="randomAgainBtn"><svg class="ico s" aria-hidden="true"><use href="#i-shuffle"/></svg>Another random one</button><button id="adjustBtn">Adjust photo</button><button class="main" id="confirmBtn">Confirm</button></div>
+    </div>
+
+    <div class="card" id="step-done" hidden>
+      <div class="done">
+        <h2>EPUB ready</h2>
+        <p id="doneName" translate="no"></p>
+        <p class="note" data-i18n>In the download notification tap <b>Open</b> and choose <b>Readest</b>. Readest then syncs it to the Xteink as usual.</p>
+        <p class="note" id="doneImages" hidden></p>
+        <div class="row" style="justify-content:center;margin-top:14px"><button id="againBtn">Download again</button><button id="shareBtn" hidden>Share</button><button class="main" id="nextBtn">Next</button></div>
+      </div>
+    </div>
+
+    <div class="card" id="step-summary" hidden>
+      <h2>All done</h2>
+      <p class="note" style="margin-top:0" id="summaryLead"></p>
+      <ul class="summary" id="summaryList"></ul>
+      <p class="note" data-i18n>They're in your downloads. Open each one from the notification or from the Files app, and choose <b>Readest</b>.</p>
+      <div class="row" style="margin-top:14px"><button class="main" id="summaryHome">Make more covers</button></div>
+    </div>
+  </section>
+
+  <section id="library" hidden>
+    <div class="card" id="libMain">
+      <div class="libhead"><h2><svg class="ico" aria-hidden="true"><use href="#i-lib"/></svg>Library</h2>
+        <button class="ibtn" id="libToolsBtn" title="Library tools" aria-label="Library tools"><svg class="ico"><use href="#i-dots"/></svg></button></div>
+      <div class="row" id="libPasteBox" hidden style="margin-bottom:6px"><input type="text" id="libPasteIn" placeholder="Paste a fic's AO3 link (or what the bookmark copied)" autocomplete="off"><button class="main" id="libPasteAdd">Add</button></div>
+      <p class="status" id="libImportStatus" aria-live="polite" style="margin-top:0"></p>
+      <div class="searchbox"><svg class="ico s" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="libSearch" placeholder="Search title, author, ship, any tag, your notes…" aria-label="Search the library"></div>
+      <div class="chips" id="libStatus"></div>
+      <div class="row" id="libListTools" hidden style="margin:2px 0 6px"></div>
+      <div class="chips wrap" id="libTags" hidden></div>
+      <div class="libbar">
+        <select id="libSort" aria-label="Sort by">
+          <option value="added">Recently added</option><option value="updated">Recently updated on AO3</option>
+          <option value="title">Title</option><option value="author">Author</option>
+          <option value="words">Longest first</option><option value="stars">Your rating</option>
+        </select>
+        <button class="ghost" id="libRandomBtn"><svg class="ico s" aria-hidden="true"><use href="#i-shuffle"/></svg><span>Random pick</span></button>
+      </div>
+      <div class="adjust" id="libHideBox" hidden>
+        <p class="note" style="margin-top:0">Fics with these tags won't show in your lists or in the random pick. Tap a tag to show them again.</p>
+        <div class="row"><input type="text" id="libHideIn" list="libTagList" placeholder="Type a tag, e.g. Angst" autocomplete="off"><button class="main" id="libHideAdd">Hide</button></div>
+        <datalist id="libTagList"></datalist>
+        <div class="chips wrap" id="libHideChips" style="margin-top:8px"></div>
+      </div>
+      <p class="note" id="libHideNote" hidden style="margin:2px 0 6px"></p>
+      <p class="notice" id="libWipNote" data-i18n hidden>Fics and series that aren't complete yet. Tap <b>AO3</b> to check for new chapters. When there are some, download the fic again from AO3 and open it in the app: the library updates it and marks it “new chapters”.</p>
+      <ul class="lib" id="libList"></ul>
+      <p class="note" id="libEmpty" hidden></p>
+      <div class="selbar" id="libSelBar" hidden></div>
+      <p class="note">Tap a tag inside a fic to see all your fics with that tag. The library is saved only on this phone and is included in the backup.</p>
+    </div>
+    <div class="card" id="libDetail" hidden></div>
+    <button class="fab" id="libAddBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
+  </section>
+
+  <section id="stats" hidden>
+    <div class="card">
+      <div class="libhead"><h2><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stats</h2></div>
+      <div id="libStats"></div>
+    </div>
+  </section>
+
+  <div class="sheet-bg" id="sheetBg" hidden></div>
+  <div class="sheet" id="sheetAdd" role="dialog" aria-label="Add to the library">
+    <div class="grab"></div><h3>Add to the library</h3>
+    <button id="libPasteBtn"><svg class="ico"><use href="#i-paste"/></svg><span>Paste from AO3<small>What the AO3 bookmark copied, or a fic's link</small></span></button>
+    <button id="libLinkBtn"><svg class="ico"><use href="#i-link"/></svg><span>Add by link<small>Type or paste the AO3 address of a fic or series</small></span></button>
+    <label class="btn"><svg class="ico"><use href="#i-upload"/></svg><span>Add EPUBs you already have<small>Or AO3 HTML files: they go in the library without making a cover</small></span><input type="file" id="libImportIn" multiple accept=".epub,.html,.htm,application/epub+zip,text/html"></label>
+  </div>
+  <div class="sheet" id="sheetTools" role="dialog" aria-label="Library tools">
+    <div class="grab"></div><h3>Library tools</h3>
+    <button id="libSelBtn" aria-pressed="false"><svg class="ico"><use href="#i-check"/></svg><span>Select several<small>Change status, lists or queue of many fics at once</small></span></button>
+    <button id="libShareBtn"><svg class="ico"><use href="#i-share"/></svg><span>Share this list<small>The fics you see now, as text for a chat</small></span></button>
+    <button id="libHideBtn"><svg class="ico"><use href="#i-eyeoff"/></svg><span>Hide tags<small>Fics with these tags won't show</small></span></button>
+    <button id="libExportBtn"><svg class="ico"><use href="#i-down"/></svg><span>Export spreadsheet<small>The whole library, for Excel or Google Sheets</small></span></button>
+  </div>
+
+  <section id="guide" hidden>
+    <div class="card guide">
+      <div class="ficbar"><h2><span data-lang="it">Guida</span><span data-lang="en">Guide</span></h2>
+        <div class="chips" id="guideLang" role="group" aria-label="Language / Lingua"><button data-l="it" lang="it">Italiano</button><button data-l="en" lang="en">English</button></div>
+      </div>
+
+      <div data-lang="it" lang="it">
+        <p class="lead">AO3 Covers trasforma le fanfic scaricate da AO3 in EPUB con una bella copertina, pronti per Readest e per gli e-reader come lo Xteink. In più tiene una libreria di tutto quello che leggi. Funziona tutto sul telefono: i tuoi file non vengono caricati da nessuna parte.</p>
+
+        <details open><summary>1 · Installala sul telefono</summary>
+          <ul><li><b>Android</b>: apri l'app in <b>Chrome</b> → menu <b>⋮</b> → <b>Aggiungi a schermata Home</b> (o <b>Installa app</b>). Così compare anche nel menu <b>Condividi</b>.</li>
+            <li><b>iPhone</b>: apri l'app in <b>Safari</b> → pulsante <b>Condividi</b> (il quadrato con la freccia) → <b>Aggiungi alla schermata Home</b>. Su iPhone è importante usarla sempre dalla Home: lì la libreria resta salvata.</li>
+            <li>Altri browser (Firefox, Samsung Internet, Chrome su iPhone, computer): vedi la sezione 10.</li>
+            <li>Funziona anche offline.</li>
+            <li><b>Come muoverti</b>: la barra in basso ha le quattro sezioni, <b>Copertine</b>, <b>Libreria</b>, <b>Statistiche</b> e <b>Guida</b>. Il numero sull'icona della Libreria dice quante fanfic hai salvato.</li>
+            <li><b>Lingua</b>: il pulsante <b>English</b> in alto mette tutta l'app in inglese; da lì <b>Italiano</b> la riporta in italiano. La scelta resta salvata.</li>
+            <li><b>Giorno e notte</b>: il pulsante tondo in alto, accanto alla lingua, cambia il tema. Di base segue il telefono (<b>automatico</b>); toccalo per fissarlo su <b>giorno</b> (bianco e rosso come AO3) o su <b>notte</b> (nero pieno con accenti lilla, che sugli schermi OLED consuma meno batteria). Toccalo ancora per tornare ad automatico.</li></ul>
+        </details>
+
+        <details open><summary>2 · La tua prima copertina</summary>
+          <ol>
+            <li>Su AO3 apri la fanfic → <b>Download</b> → <b>HTML</b>.</li>
+            <li>Nell'app, scheda <b>Copertine</b> → <b>Apri file</b> e scegli il file. Oppure, dalla notifica del download, <b>Condividi</b> → <b>AO3 Covers</b>.</li>
+            <li>Tocca <b>Inizia</b>.</li>
+            <li>Sotto il titolo, <b>Leggi un’anteprima della fanfic</b> apre trama, ship, personaggi, tag e l'inizio del testo, per scegliere meglio la foto. Con il menu passi a un altro capitolo (o a un'altra parte della serie), con <b>Mostra altro</b> continui a leggere. L'app ricorda se lo tieni aperto.</li>
+            <li><b>Foto</b>: l'app cerca da sola le foto degli idol della ship sul wiki K-pop, partendo dalle più recenti. Con i pulsanti sopra le foto scegli cosa vedere: <b>Insieme</b> (foto in cui ci sono entrambi, quando esistono), <b>Stesso servizio</b> (due foto dello stesso servizio fotografico affiancate, con luce e stile uguali: di solito le più belle), <b>Affiancate</b> (foto diverse affiancate), le foto di <b>ogni membro</b> da solo e quelle del <b>Gruppo</b>. In fondo alla fila, <b>Mostra altre foto</b> ne carica altre.</li>
+            <li>Se nessuna ti convince: <b>Usa una mia foto</b> per una foto salvata sul telefono, oppure <b>Incolla una foto</b>. Su Pinterest, X o nel browser tieni premuta una foto, tocca <b>Copia immagine</b>, poi torna qui e tocca Incolla una foto (su Firefox non c'è: salva la foto e usa Usa una mia foto). La foto viene ricordata per quella ship.</li>
+            <li>Se nella fanfic ci sono due coppie (per esempio in una serie), puoi aggiungere <b>una seconda foto</b>.</li>
+            <li><b>Design</b>: scegli colore, carattere del titolo, <b>effetto foto</b> (bianco e nero, morbido, caldo, freddo, vivace, vintage, contrasto alto), <b>dimensione del titolo</b> e <b>lettere del titolo</b> (maiuscolo o minuscolo), poi tocca un modello. Non sai cosa scegliere? <b>Sorprendimi</b> crea un design a caso; nell'anteprima <b>Un'altra a caso</b> ne prova un altro.</li>
+            <li><b>Anteprima</b>: a sinistra come si vede su Readest, a destra una simulazione dello Xteink. Con <b>Regola foto</b> sposti la foto col dito, la ingrandisci o la specchi.</li>
+            <li>Tocca <b>Conferma</b>: l'EPUB viene scaricato. Dalla notifica tocca <b>Apri</b> e scegli <b>Readest</b>, che lo sincronizza con lo Xteink.</li>
+          </ol>
+          <p class="note">Puoi scegliere più fanfic insieme: l'app te le propone una dopo l'altra e alla fine ti mostra un riepilogo, da cui puoi riscaricare ogni EPUB o cambiare la copertina di quelle aggiornate in automatico. Nell'anteprima della prima fanfic attiva <b>Usa questo design anche per le prossime fanfic</b>: per le altre scegli solo la foto e l'app va dritta all'anteprima con lo stesso modello, colore e carattere.</p>
+        </details>
+
+        <details><summary>3 · Le opzioni</summary>
+          <ul>
+            <li><b>Rating, WIP, parole</b>: piccoli segni sulla copertina.</li>
+            <li><b>Note dell'autore alla fine</b>: sposta le note iniziali in fondo al libro.</li>
+            <li><b>Immagini dentro il libro</b>: scarica le immagini della fanfic, così si vedono anche senza internet.</li>
+            <li><b>Aggiorna subito le fanfic riconosciute</b>: se riapri una fanfic che ha già una copertina (per esempio una WIP con capitoli nuovi), l'EPUB nuovo viene fatto subito con la stessa copertina. Dal riepilogo puoi comunque cambiarla.</li>
+            <li><b>Unisci le parti di una serie</b>: scegli insieme gli HTML di più parti e diventano un unico libro.</li>
+          </ul>
+        </details>
+
+        <details><summary>4 · Serie</summary>
+          <ul>
+            <li>Per un libro unico con tutta la serie, attiva l'opzione <b>Unisci le parti di una serie in un unico libro</b> e scegli insieme gli HTML delle parti.</li>
+            <li><b>È uscita una parte nuova?</b> Scarica solo il suo HTML e sceglilo insieme all'EPUB della serie che hai già: l'app aggiunge la parte nuova e tiene la stessa copertina.</li>
+            <li>Una parte ancora in corso si aggiorna allo stesso modo: il suo HTML nuovo sostituisce quella vecchia.</li>
+          </ul>
+        </details>
+
+        <details><summary>5 · La libreria</summary>
+          <ul>
+            <li>Ogni fanfic che apri nell'app viene salvata da sola nella scheda <b>Libreria</b>, con tutti i tag di AO3.</li>
+            <li>Hai già degli EPUB fatti con l'app? Tocca il pulsante <b>+ Aggiungi</b> in basso a destra → <b>Aggiungi EPUB che hai già</b>, con la loro copertina.</li>
+            <li>In ogni fanfic puoi segnare lo <b>stato</b> (Da leggere, In lettura, Finita, Rilettura, In pausa, Abbandonata, Persa), le <b>stelle</b>, il <b>capitolo</b> a cui sei arrivata e delle <b>note private</b>, o metterla in <b>coda</b>.</li>
+            <li>Tocca un <b>tag</b> per vedere tutte le fanfic che lo hanno. La <b>ricerca</b> trova titoli, autori, ship, tag, note e anche le fanfic dentro i libri-serie.</li>
+            <li><b>Le tue liste</b>: con <b>+ Nuova lista</b> crei liste come “Preferite” o “Da consigliare”. Nella scheda di una fanfic o di una serie, in <b>Le tue liste</b>, tocca tutte le liste in cui vuoi metterla: può stare in quante liste vuoi, e lo stato resta a parte. In alto nella libreria trovi un pulsante per ogni lista. Quando ne apri una puoi anche <b>Rinomina lista</b> o <b>Elimina lista</b> (le fanfic restano in libreria).</li>
+            <li>Il menu sotto i filtri cambia l'ordine (data, aggiornamento su AO3, titolo, autore, lunghezza, voto). I filtri (Tutte, Non complete, Coda, gli stati e le tue liste) scorrono di lato: trascinali col dito per vederli tutti.</li>
+            <li><b>Statistiche</b> (nella barra in basso) mostra con dei grafici quante parole hai letto, gli stati delle tue fanfic, le ship, i fandom e i tag che leggi di più, i rating e quante fanfic hai aggiunto mese per mese. Tocca una ship, un fandom o un tag per vedere quelle fanfic in libreria.</li>
+            <li><b>Coda</b> mostra la coda: la riordini con le frecce ↑ ↓. <b>Non complete</b> mostra le fanfic e le serie non finite (vedi la sezione 7).</li>
+            <li>Un libro con una serie intera compare come <b>serie</b>: dentro trovi l'elenco di tutte le sue fanfic, ognuna con la sua scheda.</li>
+            <li>Le etichette <b>capitoli nuovi</b> e <b>fanfic nuove</b> ti dicono che una fanfic o una serie si è aggiornata dall'ultima volta.</li>
+            <li>Il pulsante <b>+ Aggiungi</b> in basso a destra apre <b>Incolla da AO3</b>, <b>Aggiungi con link</b> (per le fanfic che leggi su AO3 senza scaricarle, sezione 6) e <b>Aggiungi EPUB che hai già</b>.</li>
+            <li>I <b>tre puntini</b> accanto al titolo Libreria aprono gli strumenti: <b>Seleziona più fanfic</b>, <b>Condividi questa lista</b>, <b>Nascondi tag</b> ed <b>Esporta foglio di calcolo</b>.</li>
+            <li><b>Seleziona più fanfic</b> serve a modificarne tante insieme: tocca le fanfic (compare la ✓), oppure <b>Seleziona tutte</b> per prendere tutte quelle che vedi (puoi prima filtrare con ricerca, tag o stato). Nel riquadro in basso scegli <b>Stato</b> (per esempio segnarle tutte Finita), <b>Liste</b> (aggiungerle a una lista o toglierle, se ci sono già tutte), <b>Coda</b>, oppure <b>Togli dalla libreria</b>. <b>Fatto</b> chiude la selezione.</li>
+            <li><b>A caso</b> (sotto i filtri) pesca a caso una fanfic da Da leggere e dalla coda, rispettando ricerca e tag che hai scelto. Se sei in un'altra lista (per esempio Rilettura), pesca da quella. <b>Scegline un’altra</b> ne propone un'altra.</li>
+            <li><b>Condividi questa lista</b> manda la lista che stai guardando (con titoli, autori e link) in chat o dove vuoi. Se il browser non può condividere, la copia.</li>
+            <li><b>Nascondi tag</b>: scrivi un tag (per esempio Angst) e le fanfic che lo hanno spariscono dalle liste e dalla scelta a caso. Toccalo di nuovo per farle ricomparire.</li>
+            <li><b>Esporta foglio di calcolo</b> salva tutta la libreria in un file da aprire con Excel, Google Fogli o Numbers.</li>
+            <li>In fondo a ogni fanfic, in <b>Altro</b>: <b>Modifica dettagli</b> per correggere titolo, autori, link, capitoli e tag; <b>Unisci con…</b> per unire due copie della stessa fanfic. Se l'app pensa che ci sia un doppione, te lo dice e propone <b>Uniscile</b>: tiene i dati più completi e il tuo stato, le stelle e le note di entrambe.</li>
+            <li>Il pulsante <b>AO3</b> apre la fanfic o la serie sul sito.</li>
+          </ul>
+        </details>
+
+        <details><summary>6 · Aggiungere fanfic che leggi su AO3, senza scaricarle</summary>
+          <p>Se leggi direttamente su AO3 puoi comunque avere tutto in libreria, con tutti i tag. Serve un <b>segnalibro speciale</b>: si prepara una volta sola.</p>
+          <p><b>Prepararlo (una volta)</b></p>
+          <div class="row"><button class="main" data-copy-bookmark>Copia il codice del segnalibro</button><span class="note bm-status" style="margin:0"></span></div>
+          <textarea class="bm-code" rows="3" hidden readonly></textarea>
+          <ul>
+            <li><b>iPhone (Safari)</b>: apri una pagina qualsiasi → <b>Condividi</b> → <b>Aggiungi segnalibro</b> e chiamalo <b>Add to AO3 Covers</b>. Poi apri i <b>Segnalibri</b> (l'icona del libro) → <b>Modifica</b> → tocca il segnalibro → cancella l'indirizzo e <b>incolla</b> il codice copiato → <b>Fine</b>.</li>
+            <li><b>Android (Chrome)</b>: apri una pagina qualsiasi → menu <b>⋮</b> → la <b>stella</b> → <b>Modifica</b> → nome <b>Add to AO3 Covers</b> e, al posto dell'indirizzo, <b>incolla</b> il codice copiato.</li>
+          </ul>
+          <p><b>Usarlo</b></p>
+          <ol>
+            <li>Su AO3 apri la fanfic (o la pagina di una serie). Funziona anche sulla pagina di avviso per contenuti adulti, senza dover toccare "Proceed" (lì però mancano la data di pubblicazione e le collezioni).</li>
+            <li><b>iPhone</b>: apri i Segnalibri e tocca <b>Add to AO3 Covers</b>. <b>Android</b>: scrivi <b>Add to AO3 Covers</b> nella barra degli indirizzi e tocca il segnalibro che compare.</li>
+            <li>In fondo alla pagina compare un riquadro: tocca <b>Copia per l’app</b>.</li>
+            <li>Apri <b>AO3 Covers</b> → <b>Libreria</b> → <b>+ Aggiungi</b> → <b>Incolla da AO3</b>. Fatto: la fanfic, o la serie con tutte le sue fanfic, è in libreria.</li>
+          </ol>
+          <p class="note">Se usi l'app nel browser invece che dalla schermata Home, nel riquadro puoi toccare <b>Apri AO3 Covers in questo browser</b>: la aggiunge subito. Hai fretta? <b>Aggiungi con link</b> salva solo il link: i dettagli li aggiungi dopo con il segnalibro.</p>
+        </details>
+
+        <details><summary>7 · Tenere d'occhio le WIP</summary>
+          <ol>
+            <li>Nella libreria tocca <b>Non complete</b>: trovi le fanfic e le serie non finite, con la data dell'ultimo aggiornamento.</li>
+            <li>Tocca <b>AO3</b> per vedere se ci sono capitoli nuovi.</li>
+            <li>Se ci sono, riscarica l'HTML e aprilo nell'app: l'EPUB si rifà con la stessa copertina e in libreria compare <b>capitoli nuovi</b>.</li>
+          </ol>
+          <p class="note">Il controllo è a mano di proposito: AO3 non permette alle app di leggere le sue pagine, e così i tuoi dati restano solo sul telefono. Se una fanfic sparisce da AO3, mettila nello stato <b>Persa</b>: in libreria resta tutto.</p>
+        </details>
+
+        <details><summary>8 · Copertine sullo Xteink</summary>
+          <p>Sullo Xteink le copertine si vedono nella <b>Home</b> (libri recenti, o il tema con la griglia di copertine) e nello <b>sleep screen</b>. La libreria e l'elenco dei file del lettore mostrano solo i nomi, è normale.</p>
+        </details>
+
+        <details><summary>9 · Backup e privacy</summary>
+          <ul>
+            <li>Libreria, foto scelte e scelte di design restano <b>solo su questo telefono</b>.</li>
+            <li>L'app chiede al browser di <b>non cancellare la libreria</b> quando il telefono ha poco spazio. Firefox può chiederti il permesso: tocca <b>Consenti</b>.</li>
+            <li>Ogni tanto tocca comunque <b>Salva backup</b> nella scheda Copertine: se i dati del browser vengono cancellati, con <b>Ripristina backup</b> li recuperi.</li>
+            <li><b>Aggiornamenti</b>: quando esce una versione nuova dell'app compare in basso <b>È pronta una nuova versione di AO3 Covers</b>. Tocca <b>Aggiorna</b>: la libreria e le tue scelte restano.</li>
+            <li>Per cercare le foto l'app manda solo i nomi degli idol a Wikipedia, Wikimedia Commons, Fandom e Fanlore. I file delle fanfic non escono mai dal telefono.</li>
+          </ul>
+        </details>
+        <details><summary>10 · Chrome, Safari e altri browser</summary>
+          <p>L'app funziona in tutti i browser moderni, ma alcuni passaggi cambiano. <b>La libreria è legata al browser in cui la usi</b>: usa sempre lo stesso (o l'app sulla schermata Home). Per passare a un altro browser o telefono: <b>Salva backup</b> nel vecchio, <b>Ripristina backup</b> nel nuovo.</p>
+          <h3>Chrome (Android)</h3>
+          <ul>
+            <li><b>Installare</b>: menu <b>⋮</b> → <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.</li>
+            <li><b>Aprire le fanfic</b>: dalla notifica del download → <b>Condividi</b> → <b>AO3 Covers</b>, oppure <b>Apri file</b>.</li>
+            <li><b>Segnalibro</b>: su AO3 scrivi <b>Add to AO3 Covers</b> nella barra degli indirizzi e tocca il segnalibro con la stella.</li>
+            <li><b>Incolla da AO3</b>: la prima volta Chrome chiede il permesso di leggere gli appunti: tocca <b>Consenti</b>.</li>
+          </ul>
+          <h3>Safari (iPhone e iPad)</h3>
+          <ul>
+            <li><b>Installare</b>: <b>Condividi</b> → <b>Aggiungi alla schermata Home</b>. Usala sempre da lì: Safari cancella i dati dei siti che non apri per un po'.</li>
+            <li><b>Aprire le fanfic</b>: su iPhone l'app non compare nel menu Condividi. Scarica l'HTML da AO3 (finisce in <b>File → Download</b>) e nell'app tocca <b>Apri file</b>.</li>
+            <li><b>Segnalibro</b>: su AO3 apri i <b>Segnalibri</b> (icona del libro) e toccalo.</li>
+            <li><b>Incolla da AO3</b>: compare un fumetto <b>Incolla</b>: toccalo.</li>
+          </ul>
+          <h3>Chrome e altri browser su iPhone</h3>
+          <ul>
+            <li><b>Installare</b>: pulsante <b>Condividi</b> (in alto a destra) → <b>Aggiungi alla schermata Home</b>.</li>
+            <li><b>Segnalibro</b>: aprilo dai Segnalibri. Se non parte, usalo in Safari: gli appunti sono gli stessi per tutto il telefono, quindi dopo <b>Copia per l’app</b> puoi incollare nell'app sulla Home.</li>
+          </ul>
+          <h3>Samsung Internet</h3>
+          <ul>
+            <li><b>Installare</b>: menu <b>≡</b> → <b>Aggiungi pagina a</b> → <b>Schermata Home</b>.</li>
+            <li><b>Segnalibro</b>: su AO3 apri i <b>Segnalibri</b> e toccalo. Se non parte, usa uno dei metodi qui sotto.</li>
+          </ul>
+          <h3>Firefox (Android)</h3>
+          <ul>
+            <li><b>Installare</b>: menu <b>⋮</b> → <b>Installa</b> o <b>Aggiungi a schermata Home</b>.</li>
+            <li><b>Segnalibro</b>: Firefox per Android spesso non avvia questo tipo di segnalibri. Usa uno dei metodi qui sotto.</li>
+            <li><b>Incolla da AO3</b>: Firefox non lascia leggere gli appunti, quindi compare un campo: tienilo premuto → <b>Incolla</b> → <b>Aggiungi</b>.</li>
+          </ul>
+          <h3>Computer (Chrome, Edge, Firefox, Safari)</h3>
+          <ul>
+            <li><b>Installare</b> (Chrome ed Edge): l'icona <b>Installa</b> nella barra degli indirizzi.</li>
+            <li><b>Segnalibro</b>: crea un segnalibro nella barra dei preferiti e incolla il codice come indirizzo. Su AO3 basta un clic.</li>
+          </ul>
+          <p class="note"><b>Se nel tuo browser qualcosa non funziona</b>, ci sono due metodi che vanno ovunque. Il primo è scaricare la fanfic da AO3 (<b>Download → HTML</b>) e aprirla nell'app: prende tutti i dati. Il secondo è <b>Aggiungi con link</b>, che salva subito il link; i dati li aggiungi dopo.</p>
+        </details>
+        <div class="row" style="margin-top:16px"><button class="main" data-guide-go="covers">Inizia: fai una copertina</button><button data-guide-go="lib">Apri la libreria</button></div>
+      </div>
+
+      <div data-lang="en" lang="en">
+        <p class="lead">AO3 Covers turns fics downloaded from AO3 into EPUBs with a nice cover, ready for Readest and e-readers like the Xteink. It also keeps a library of everything you read. Everything happens on your phone: your files are never uploaded anywhere.</p>
+
+        <details open><summary>1 · Install it on your phone</summary>
+          <ul><li><b>Android</b>: open the app in <b>Chrome</b> → menu <b>⋮</b> → <b>Add to Home screen</b> (or <b>Install app</b>). It then also shows up in the <b>Share</b> menu.</li>
+            <li><b>iPhone</b>: open the app in <b>Safari</b> → <b>Share</b> button (the square with the arrow) → <b>Add to Home Screen</b>. On iPhone, always use it from the Home Screen: that's where your library stays saved.</li>
+            <li>Other browsers (Firefox, Samsung Internet, Chrome on iPhone, computer): see section 10.</li>
+            <li>It works offline too.</li>
+            <li><b>Getting around</b>: the bar at the bottom has the four sections, <b>Covers</b>, <b>Library</b>, <b>Stats</b> and <b>Guide</b>. The number on the Library icon is how many fics you've saved.</li>
+            <li><b>Language</b>: the <b>Italiano</b> button at the top switches the whole app to Italian; from there <b>English</b> switches it back. Your choice is saved.</li>
+            <li><b>Day and night</b>: the round button at the top, next to the language, changes the theme. By default it follows your phone (<b>automatic</b>); tap it to fix it on <b>day</b> (white and red like AO3) or <b>night</b> (pure black with lilac accents, which uses less battery on OLED screens). Tap again to go back to automatic.</li></ul>
+        </details>
+
+        <details open><summary>2 · Your first cover</summary>
+          <ol>
+            <li>On AO3 open the fic → <b>Download</b> → <b>HTML</b>.</li>
+            <li>In the app, <b>Covers</b> tab → <b>Open files</b> and pick the file. Or, from the download notification, <b>Share</b> → <b>AO3 Covers</b>.</li>
+            <li>Tap <b>Start</b>.</li>
+            <li>Under the title, <b>Read a preview of the fic</b> opens the summary, ship, characters, tags and the start of the text, to help you pick the photo. Use the menu to jump to another chapter (or another part of the series) and <b>Show more</b> to keep reading. The app remembers whether you keep it open.</li>
+            <li><b>Photo</b>: the app looks for photos of the ship's idols on the K-pop wiki by itself, newest first. The buttons above the photos choose what you see: <b>Together</b> (photos with both of them, when there are any), <b>Same shoot</b> (two photos from the same photoshoot side by side, with matching light and style: usually the nicest), <b>Side by side</b> (different photos side by side), each <b>member</b> alone and the <b>Group</b>. At the end of the row, <b>Show more photos</b> loads more.</li>
+            <li>None feels right? <b>Use my own photo</b> for a photo saved on your phone, or <b>Paste a photo</b>: on Pinterest, X or in the browser long-press a photo, tap <b>Copy image</b>, then come back and tap Paste a photo (not on Firefox: save the photo and use Use my own photo). The photo is remembered for that ship.</li>
+            <li>If the fic has two pairings (for example in a series), you can add <b>a second photo</b>.</li>
+            <li><b>Design</b>: pick a color, a title font, a <b>photo effect</b> (black &amp; white, soft, warm, cool, vivid, vintage, high contrast), the <b>title size</b> and the <b>title letters</b> (uppercase or lowercase), then tap a design. Can't decide? <b>Surprise me</b> makes a random design; in the preview <b>Another random one</b> tries another.</li>
+            <li><b>Preview</b>: on the left how it looks in Readest, on the right a simulation of the Xteink. With <b>Adjust photo</b> you drag the photo with your finger, zoom it or mirror it.</li>
+            <li>Tap <b>Confirm</b>: the EPUB is downloaded. In the notification tap <b>Open</b> and choose <b>Readest</b>, which syncs it to the Xteink.</li>
+          </ol>
+          <p class="note">You can pick several fics at once: the app goes through them one by one and shows a summary at the end, where you can download each EPUB again or change the cover of the ones updated automatically. In the first fic's preview turn on <b>Use this design for the next fics too</b>: for the others you only choose the photo and the app goes straight to the preview with the same design, color and font.</p>
+        </details>
+
+        <details><summary>3 · Options</summary>
+          <ul>
+            <li><b>Rating, WIP, word count</b>: small marks on the cover.</li>
+            <li><b>Author's notes at the end</b>: moves the opening notes to the back of the book.</li>
+            <li><b>Images inside the book</b>: downloads the fic's images so they show without internet.</li>
+            <li><b>Update recognized fics straight away</b>: if you open a fic that already has a cover again (for example a WIP with new chapters), the new EPUB is made right away with the same cover. You can still change it from the summary.</li>
+            <li><b>Merge the parts of a series</b>: pick the HTML of several parts together and they become one book.</li>
+          </ul>
+        </details>
+
+        <details><summary>4 · Series</summary>
+          <ul>
+            <li>For one book with the whole series, turn on <b>Merge the parts of a series</b> and pick the parts' HTML files together.</li>
+            <li><b>A new part came out?</b> Download just its HTML and pick it together with the series EPUB you already have: the app adds the new part and keeps the same cover.</li>
+            <li>A part that's still in progress is updated the same way: its new HTML replaces the old one.</li>
+          </ul>
+        </details>
+
+        <details><summary>5 · The library</summary>
+          <ul>
+            <li>Every fic you open in the app is saved by itself in the <b>Library</b> tab, with all its AO3 tags.</li>
+            <li>Already have EPUBs made with the app? Tap the <b>+ Add</b> button at the bottom right → <b>Add EPUBs you already have</b>, covers included.</li>
+            <li>For each fic you can set the <b>status</b> (For Later, Reading, Completed, Re-reading, On Hold, DNF, Lost), <b>stars</b>, the <b>chapter</b> you're on and <b>private notes</b>, or put it in the <b>queue</b>.</li>
+            <li>Tap a <b>tag</b> to see every fic that has it. <b>Search</b> finds titles, authors, ships, tags, notes and the fics inside series books too.</li>
+            <li><b>Your lists</b>: with <b>+ New list</b> you make lists like “Favourites” or “To recommend”. On a fic's or series' page, under <b>Your lists</b>, tap every list you want it in: it can be in as many lists as you like, and its status stays separate. At the top of the library there's a button for each list. When you open one you can also <b>Rename list</b> or <b>Delete list</b> (the fics stay in your library).</li>
+            <li>The menu under the filters changes the order (date added, AO3 update, title, author, length, rating). The filters (All, Not complete, Queue, the statuses and your lists) scroll sideways: swipe them to see them all.</li>
+            <li><b>Stats</b> (in the bottom bar) shows with charts how many words you've read, your fics' statuses, the ships, fandoms and tags you read most, the ratings and how many fics you added each month. Tap a ship, a fandom or a tag to see those fics in the library.</li>
+            <li><b>Queue</b> shows your queue: reorder it with the ↑ ↓ arrows. <b>Not complete</b> shows unfinished fics and series (see section 7).</li>
+            <li>A book with a whole series shows up as <b>series</b>: inside you'll find the list of all its fics, each with its own page.</li>
+            <li>The <b>new chapters</b> and <b>new fics</b> labels tell you a fic or series has been updated since last time.</li>
+            <li>The <b>+ Add</b> button at the bottom right opens <b>Paste from AO3</b>, <b>Add by link</b> (for fics you read on AO3 without downloading them, section 6) and <b>Add EPUBs you already have</b>.</li>
+            <li>The <b>three dots</b> next to the Library title open the tools: <b>Select several</b>, <b>Share this list</b>, <b>Hide tags</b> and <b>Export spreadsheet</b>.</li>
+            <li><b>Select several</b> lets you change many fics at once: tap the fics (a ✓ appears), or <b>Select all</b> to take every fic you can see (you can filter first with search, tags or status). In the box at the bottom choose <b>Status</b> (for example mark them all Completed), <b>Lists</b> (add them to a list, or take them out if they're all in it already), <b>Queue</b>, or <b>Remove from library</b>. <b>Done</b> closes the selection.</li>
+            <li><b>Random pick</b> (under the filters) picks a random fic from For Later and your queue, following the search and tags you chose. If you're in another list (for example Re-reading), it picks from that one. <b>Pick another</b> suggests a different one.</li>
+            <li><b>Share this list</b> sends the list you're looking at (titles, authors and links) to a chat or anywhere you like. If the browser can't share, it copies it.</li>
+            <li><b>Hide tags</b>: type a tag (for example Angst) and fics that have it disappear from your lists and from the random pick. Tap it again to bring them back.</li>
+            <li><b>Export spreadsheet</b> saves your whole library as a file for Excel, Google Sheets or Numbers.</li>
+            <li>At the bottom of each fic, under <b>More</b>: <b>Edit details</b> to fix title, authors, link, chapters and tags; <b>Merge with…</b> to join two copies of the same fic. If the app thinks there's a duplicate, it tells you and offers <b>Merge them</b>: it keeps the most complete details plus your status, stars and notes from both.</li>
+            <li>The <b>AO3</b> button opens the fic or series on the site.</li>
+          </ul>
+        </details>
+
+        <details><summary>6 · Adding fics you read on AO3, without downloading</summary>
+          <p>If you read straight on AO3 you can still have everything in your library, with all the tags. You need a <b>special bookmark</b>: you set it up once.</p>
+          <p><b>Set it up (once)</b></p>
+          <div class="row"><button class="main" data-copy-bookmark>Copy the bookmark code</button><span class="note bm-status" style="margin:0"></span></div>
+          <textarea class="bm-code" rows="3" hidden readonly></textarea>
+          <ul>
+            <li><b>iPhone (Safari)</b>: open any page → <b>Share</b> → <b>Add Bookmark</b> and name it <b>Add to AO3 Covers</b>. Then open <b>Bookmarks</b> (the book icon) → <b>Edit</b> → tap the bookmark → delete the address and <b>paste</b> the copied code → <b>Done</b>.</li>
+            <li><b>Android (Chrome)</b>: open any page → menu <b>⋮</b> → the <b>star</b> → <b>Edit</b> → name it <b>Add to AO3 Covers</b> and <b>paste</b> the copied code in place of the address.</li>
+          </ul>
+          <p><b>Use it</b></p>
+          <ol>
+            <li>On AO3 open the fic (or a series page). It also works on the adult content warning page, without tapping "Proceed" (there the publish date and collections are missing).</li>
+            <li><b>iPhone</b>: open Bookmarks and tap <b>Add to AO3 Covers</b>. <b>Android</b>: type <b>Add to AO3 Covers</b> in the address bar and tap the bookmark that shows up.</li>
+            <li>A box appears at the bottom of the page: tap <b>Copy for the app</b>.</li>
+            <li>Open <b>AO3 Covers</b> → <b>Library</b> → <b>+ Add</b> → <b>Paste from AO3</b>. Done: the fic, or the series with all its fics, is in your library.</li>
+          </ol>
+          <p class="note">If you use the app in the browser instead of from the Home Screen, you can tap <b>Open AO3 Covers in this browser</b> in the box: it's added right away. In a hurry? <b>Add by link</b> saves just the link: add the details later with the bookmark.</p>
+        </details>
+
+        <details><summary>7 · Keeping up with WIPs</summary>
+          <ol>
+            <li>In the library tap <b>Not complete</b>: you'll see unfinished fics and series, with the date of their last update.</li>
+            <li>Tap <b>AO3</b> to check for new chapters.</li>
+            <li>If there are some, download the HTML again and open it in the app: the EPUB is remade with the same cover and the library shows <b>new chapters</b>.</li>
+          </ol>
+          <p class="note">Checking is manual on purpose: AO3 doesn't let apps read its pages, and this way your data stays only on your phone. If a fic disappears from AO3, mark it <b>Lost</b>: everything stays in your library.</p>
+        </details>
+
+        <details><summary>8 · Covers on the Xteink</summary>
+          <p>On the Xteink, covers show on the <b>Home</b> screen (recent books, or the cover-grid theme) and on the <b>sleep screen</b>. The reader's library and file list only show names, that's normal.</p>
+        </details>
+
+        <details><summary>9 · Backup and privacy</summary>
+          <ul>
+            <li>Your library, chosen photos and design choices stay <b>only on this phone</b>.</li>
+            <li>The app asks the browser <b>not to delete your library</b> when the phone is low on space. Firefox may ask for permission: tap <b>Allow</b>.</li>
+            <li>Still, now and then tap <b>Save backup</b> in the Covers tab: if the browser data gets cleared, <b>Restore backup</b> brings it back.</li>
+            <li><b>Updates</b>: when a new version of the app comes out, <b>A new version of AO3 Covers is ready</b> appears at the bottom. Tap <b>Update</b>: your library and choices stay.</li>
+            <li>To find photos the app only sends the idols' names to Wikipedia, Wikimedia Commons, Fandom and Fanlore. Your fic files never leave the phone.</li>
+          </ul>
+        </details>
+        <details><summary>10 · Chrome, Safari and other browsers</summary>
+          <p>The app works in every modern browser, but a few steps differ. <b>Your library belongs to the browser you use it in</b>: always use the same one (or the app on your Home Screen). To move to another browser or phone: <b>Save backup</b> in the old one, <b>Restore backup</b> in the new one.</p>
+          <h3>Chrome (Android)</h3>
+          <ul>
+            <li><b>Install</b>: menu <b>⋮</b> → <b>Install app</b> or <b>Add to Home screen</b>.</li>
+            <li><b>Opening fics</b>: from the download notification → <b>Share</b> → <b>AO3 Covers</b>, or <b>Open files</b>.</li>
+            <li><b>Bookmark</b>: on AO3 type <b>Add to AO3 Covers</b> in the address bar and tap the bookmark with the star.</li>
+            <li><b>Paste from AO3</b>: the first time Chrome asks to read the clipboard: tap <b>Allow</b>.</li>
+          </ul>
+          <h3>Safari (iPhone and iPad)</h3>
+          <ul>
+            <li><b>Install</b>: <b>Share</b> → <b>Add to Home Screen</b>. Always use it from there: Safari clears data of sites you don't open for a while.</li>
+            <li><b>Opening fics</b>: on iPhone the app doesn't show up in the Share menu. Download the HTML from AO3 (it goes to <b>Files → Downloads</b>) and tap <b>Open files</b> in the app.</li>
+            <li><b>Bookmark</b>: on AO3 open <b>Bookmarks</b> (the book icon) and tap it.</li>
+            <li><b>Paste from AO3</b>: a <b>Paste</b> bubble appears: tap it.</li>
+          </ul>
+          <h3>Chrome and other browsers on iPhone</h3>
+          <ul>
+            <li><b>Install</b>: <b>Share</b> button (top right) → <b>Add to Home Screen</b>.</li>
+            <li><b>Bookmark</b>: open it from Bookmarks. If it doesn't run, use it in Safari: the clipboard is shared by the whole phone, so after <b>Copy for the app</b> you can paste in the app on your Home Screen.</li>
+          </ul>
+          <h3>Samsung Internet</h3>
+          <ul>
+            <li><b>Install</b>: menu <b>≡</b> → <b>Add page to</b> → <b>Home screen</b>.</li>
+            <li><b>Bookmark</b>: on AO3 open <b>Bookmarks</b> and tap it. If it doesn't run, use one of the methods below.</li>
+          </ul>
+          <h3>Firefox (Android)</h3>
+          <ul>
+            <li><b>Install</b>: menu <b>⋮</b> → <b>Install</b> or <b>Add to Home screen</b>.</li>
+            <li><b>Bookmark</b>: Firefox for Android often doesn't run this kind of bookmark. Use one of the methods below.</li>
+            <li><b>Paste from AO3</b>: Firefox doesn't let sites read the clipboard, so a field appears: long-press it → <b>Paste</b> → <b>Add</b>.</li>
+          </ul>
+          <h3>Computer (Chrome, Edge, Firefox, Safari)</h3>
+          <ul>
+            <li><b>Install</b> (Chrome and Edge): the <b>Install</b> icon in the address bar.</li>
+            <li><b>Bookmark</b>: make a bookmark in the bookmarks bar and paste the code as its address. On AO3, one click is enough.</li>
+          </ul>
+          <p class="note"><b>If something doesn't work in your browser</b>, two methods work everywhere. The first is downloading the fic from AO3 (<b>Download → HTML</b>) and opening it in the app: it gets all the details. The second is <b>Add by link</b>, which saves the link right away; you add the details later.</p>
+        </details>
+        <div class="row" style="margin-top:16px"><button class="main" data-guide-go="covers">Start: make a cover</button><button data-guide-go="lib">Open the library</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="updatebar" id="updateBar" hidden role="status"><span>A new version of AO3 Covers is ready.</span><button class="main" id="updateBtn">Update</button><button id="updateLater">Later</button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
