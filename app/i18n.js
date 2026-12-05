@@ -289,13 +289,19 @@ const PAT = [
 let lang = 'en';
 export const getLang = () => lang;
 
+// Le traduzioni già fatte si ricordano: ridisegnando la libreria le stesse scritte tornano mille volte
+const memo = new Map();
 function trOne(s) {
-  if (Object.prototype.hasOwnProperty.call(IT, s)) return IT[s];
-  for (const [re, rep] of PAT) {
+  if (memo.has(s)) return memo.get(s);
+  let r = null;
+  if (Object.prototype.hasOwnProperty.call(IT, s)) r = IT[s];
+  else for (const [re, rep] of PAT) {
     const m = s.match(re);
-    if (m) return typeof rep === 'function' ? rep(m) : s.replace(re, rep);
+    if (m) { r = typeof rep === 'function' ? rep(m) : s.replace(re, rep); break; }
   }
-  return null;
+  if (memo.size > 5000) memo.clear();
+  memo.set(s, r);
+  return r;
 }
 // Traduce un testo (in inglese resta com'è). I testi con " · " si traducono pezzo per pezzo.
 export function tr(s) {
@@ -324,18 +330,23 @@ const ATTRS = ['placeholder', 'title', 'aria-label'];
 const SKIP = 'script,style,textarea,#guide,[translate="no"],[data-i18n]';
 const skipped = el => !el || !!el.closest(SKIP);
 
+// Solo per le prove (indirizzo con ?checkit): raccoglie le scritte rimaste senza traduzione italiana
+const MISSING = /[?&]checkit\b/.test(location.search) ? (window.__missingIT = new Set()) : null;
+const noteMissing = s => { if (MISSING && /[A-Za-z]{3,}/.test(s) && !Object.values(IT).includes(s.trim())) MISSING.add(s.trim()); };
 function doText(n) {
   if (skipped(n.parentElement)) return;
   if (n.__tr !== undefined && n.data !== n.__tr) n.__en = undefined;   // l'app ha cambiato il testo
   const src = n.__en ?? n.data;
   const out = tr(src);
   if (out !== src) { n.__en = src; n.__tr = out; if (n.data !== out) n.data = out; }
+  else if (MISSING) noteMissing(src);
 }
 function doEl(el) {
   // blocchi con grassetti dentro: si traduce tutto il blocco
   if (el.hasAttribute('data-i18n') && !el.closest('#guide,[translate="no"]')) {
     const key = el.__enHtml ?? el.innerHTML.replace(/\s+/g, ' ').trim();
     const out = lang === 'it' ? (IT[key] ?? key) : key;
+    if (MISSING && lang === 'it' && !(key in IT)) MISSING.add('[block] ' + key.slice(0, 120));
     el.__enHtml = key;
     if (el.innerHTML !== out) el.innerHTML = out;
   }
@@ -347,6 +358,7 @@ function doEl(el) {
     if (el.__trA[a] !== undefined && v !== el.__trA[a]) el.__enA[a] = undefined;
     const src = el.__enA[a] ?? v, out = tr(src);
     if (out !== src) { el.__enA[a] = src; el.__trA[a] = out; if (v !== out) el.setAttribute(a, out); }
+    else if (MISSING) noteMissing(src);
   }
 }
 function walk(root) {

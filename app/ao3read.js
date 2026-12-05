@@ -87,22 +87,10 @@ export async function readAo3(text) {
     if (loginNeeded(doc)) throw new Error('login');
     throw new Error('notfound');
   }
-  const surl = `${AO3}/series/${link.id}`;
-  const works = [];
-  let name = '';
-  for (let page = 1; page <= 15; page++) {
-    const doc = parse(await fetchText(`${surl}?page=${page}`));
-    if (page === 1) {
-      name = T(O('h2.heading', doc));
-      if (!name && loginNeeded(doc)) throw new Error('login');
-    }
-    const items = Q('li.work.blurb', doc);
-    items.forEach(li => { const b = blurb(li, name, surl, works.length + 1); if (b) works.push(b); });
-    if (!items.length || !O('ol.pagination li.next a[href]', doc)) break;
-    await new Promise(r => setTimeout(r, 800));   // senza fretta: AO3 rallenta chi chiede troppe pagine
-  }
-  if (!works.length) throw new Error('notfound');
-  return { k: 's', name, url: surl, works };
+  // una serie: le stesse pagine del controllo aggiornamenti, con pause più brevi (la stai aspettando)
+  const d = await seriesData(link.id, 800);
+  if (!d.works.length) throw new Error('notfound');
+  return d;
 }
 
 // Perché una pagina non ha i dati: solo per chi ha fatto l'accesso, nascosta, o una pagina strana

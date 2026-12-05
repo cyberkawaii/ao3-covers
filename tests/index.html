@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AO3 Covers · prove</title>
+<!-- Pagina di prove: NON fa parte del sito né dell'APK (che usano solo la cartella app/).
+     Usa solo dati inventati, e alla fine cancella tutto quello che ha salvato.
+     Si apre con il server "prove" (.claude/launch.json): http://localhost:8766/tests/ -->
+<link rel="stylesheet" href="../app/fonts/fonts.css">
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 16px; max-width: 900px; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; margin: 18px 0 6px; }
+  li { margin: 3px 0; } .ok { color: #1a7f37; } .ko { color: #b42318; font-weight: 600; } .warn { color: #9a6700; }
+  pre { white-space: pre-wrap; background: #f4f4f4; padding: 6px 8px; border-radius: 6px; font-size: 12px; margin: 4px 0 8px; }
+  #sum { font-weight: 700; font-size: 17px; }
+  iframe { width: 390px; height: 700px; border: 1px solid #ccc; }
+</style>
+<script>
+  // AO3 finto: l'app Android legge AO3 con questo componente; qui risponde con pagine inventate
+  window.__ao3 = {};
+  window.__reqs = [];
+  window.Capacitor = {
+    isNativePlatform: () => false,
+    Plugins: { CapacitorHttp: { request: async ({ url }) => { __reqs.push(url); return __ao3[url] || { status: 503, data: '' }; } } }
+  };
+</script>
+</head>
+<body>
+<h1>AO3 Covers · prove automatiche</h1>
+<p id="sum">Prove in corso…</p>
+<div id="out"></div>
+<h2>Traduzioni nell'app (scritte viste aprendo le schede)</h2>
+<iframe id="frame" title="App per il controllo delle traduzioni"></iframe>
+<script type="module" src="tests.js"></script>
+</body>
+</html>

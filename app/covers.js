@@ -346,7 +346,7 @@ export const TEMPLATES = [
         ctx.fillStyle = p.inkDeep;
         drawLines(ctx, fit(ctx, seriesText(m).toUpperCase(), '700 {s}px "Inter", sans-serif', W - 120, 1, 34, 22), W / 2, 56);
       }
-      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 24;
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 24 * SK;
       const ft = titleFit(ctx, m, st, '700 {s}px "Playfair Display", serif', W - 140, 3, 140, 64);
       drawLines(ctx, ft, W / 2, (m.series ? 120 : 60) + ft.s * 0.95, 1.05);
       ctx.shadowBlur = 0;
@@ -369,7 +369,7 @@ export const TEMPLATES = [
       for (let i = 0; i < 2200; i++) ctx.fillRect((i * 7919) % W, (i * 104729) % H, 3, 3);
       ctx.save();
       ctx.translate(W / 2, 760); ctx.rotate(-0.045);
-      ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16;
+      ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 40 * SK; ctx.shadowOffsetY = 16 * SK;
       ctx.fillStyle = '#fbfaf7'; ctx.fillRect(-450, -560, 900, 1120);
       ctx.shadowColor = 'transparent';
       drawPhoto(ctx, photo, -400, -510, 800, 840, '#fbfaf7');
@@ -583,7 +583,7 @@ export const TEMPLATES = [
       const th = (ft.lines.length - 1) * ft.s * 1.08 + ft.s;
       const lh = 60 + (m.series ? 56 : 0) + th + 80 + (hasB ? 90 : 0) + 50;
       const ly = H - 100 - lh;
-      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 40 * SK; ctx.shadowOffsetY = 12 * SK;
       ctx.fillStyle = '#fbf8f3'; ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, 18); ctx.fill(); ctx.restore();
       let y = ly + 60;
       if (m.series) { ctx.fillStyle = 'rgba(23,18,28,.65)'; drawLines(ctx, fit(ctx, seriesText(m).toUpperCase(), '600 {s}px "Inter", sans-serif', lw - 100, 1, 28, 20), W / 2, y + 22); y += 56; }
@@ -596,12 +596,15 @@ export const TEMPLATES = [
   }
 ];
 
-export function render(canvas, tpl, meta, photo, opts, style = {}) {
-  canvas.width = W; canvas.height = H;
+// scale < 1: la stessa copertina in piccolo (per le miniature dei modelli: molto meno lavoro sul telefono)
+let SK = 1;   // le ombre non seguono la scala del disegno: i modelli le moltiplicano per SK
+export function render(canvas, tpl, meta, photo, opts, style = {}, scale = 1) {
+  canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  FX = style.fx || 'none';
-  try { tpl.draw(ctx, meta, photo, opts, style); } finally { FX = 'none'; }
+  FX = style.fx || 'none'; SK = scale;
+  try { tpl.draw(ctx, meta, photo, opts, style); } finally { FX = 'none'; SK = 1; }
   return canvas;
 }
 
@@ -620,10 +623,10 @@ export function einkPreview(src, dst) {
   const img = ctx.getImageData(0, 0, w, h), d = img.data;
   const g = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-  const levels = [0, 85, 170, 255];
+  // 4 toni (0, 85, 170, 255): il più vicino si trova con un conto, senza provarli tutti
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, o = g[i];
-    const n = levels.reduce((a, b) => Math.abs(b - o) < Math.abs(a - o) ? b : a);
+    const n = o <= 0 ? 0 : o >= 255 ? 255 : Math.round(o / 85) * 85;
     const e = o - n; g[i] = n;
     if (x + 1 < w) g[i + 1] += e * 7 / 16;
     if (y + 1 < h) { if (x) g[i + w - 1] += e * 3 / 16; g[i + w] += e * 5 / 16; if (x + 1 < w) g[i + w + 1] += e / 16; }

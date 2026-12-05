@@ -6,10 +6,16 @@ const WIKI = 'https://en.wikipedia.org/w/api.php?format=json&origin=*&action=que
 const COMMONS = 'https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query&';
 const BAD = /wordmark|logo|signature|\.svg$|\.gif$|icon|banner|lightstick|emblem|autograph|symbol/i;
 
-async function getJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+// Le risposte si ricordano finché l'app è aperta: la seconda foto (o la fanfic dopo, con la stessa
+// ship) non rifà le stesse ricerche
+const answers = new Map();
+function getJson(url) {
+  if (!answers.has(url)) {
+    if (answers.size > 400) answers.clear();
+    answers.set(url, fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(e => { answers.delete(url); throw e; }));
+  }
+  return answers.get(url);
 }
 const q = s => encodeURIComponent(s);
 const norm = s => (s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');

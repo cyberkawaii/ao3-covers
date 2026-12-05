@@ -97,9 +97,17 @@ export async function writeZip(entries) {
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 
-const RATING_SHORT = {
+// I rating di AO3, dal più leggero, e la loro lettera (G, T, M, E, NR)
+export const RATINGS = ['General Audiences', 'Teen And Up Audiences', 'Mature', 'Explicit', 'Not Rated'];
+export const RATING_SHORT = {
   'General Audiences': 'G', 'Teen And Up Audiences': 'T', 'Mature': 'M', 'Explicit': 'E', 'Not Rated': 'NR'
 };
+export const ratingShort = r => RATING_SHORT[r] || '';
+// per un libro con più fanfic vale il rating più alto
+export const MOST_EXPLICIT_FIRST = ['Explicit', 'Mature', 'Teen And Up Audiences', 'General Audiences', 'Not Rated'];
+export const isEpubFile = f => /\.epub$/i.test(f.name) || f.type === 'application/epub+zip';
+// Un file scelto: EPUB o HTML scaricato da AO3
+export const readBook = f => isEpubFile(f) ? readEpub(f) : readAO3Html(f);
 const LANGS = {
   english: 'en', italiano: 'it', español: 'es', français: 'fr', deutsch: 'de', português: 'pt',
   '한국어': 'ko', '日本語': 'ja', '中文-普通话 國語': 'zh', русский: 'ru', 'bahasa indonesia': 'id', 'tiếng việt': 'vi'
@@ -217,9 +225,12 @@ export async function readEpub(file) {
   const opfText = await zip.text(opfPath);
   const opf = new DOMParser().parseFromString(opfText, 'application/xml');
   const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
-  // Cerca la prefazione di AO3 tra i file del libro
+  // Cerca la prefazione di AO3 tra i file del libro. Un EPUB fatto con l'app non ce l'ha (i suoi dati sono
+  // nella pagina "About this fic", letta da libraryInfo): non serve aprire tutti i capitoli per cercarla.
   let meta = null;
-  for (const n of zip.names.filter(n => /\.x?html?$/i.test(n)).sort()) {
+  const infoName = zip.names.find(n => /(^|\/)(p1-)?info\.xhtml$/.test(n));
+  const madeByApp = !!infoName && /class="ff-info"/.test((await zip.text(infoName)) || '');
+  for (const n of madeByApp ? [] : zip.names.filter(n => /\.x?html?$/i.test(n)).sort()) {
     const t = await zip.text(n);
     if (t.includes('id="preface"') && /<dl[^>]*class="tags"/.test(t)) {
       meta = parseAO3Meta(new DOMParser().parseFromString(t, 'text/html'));

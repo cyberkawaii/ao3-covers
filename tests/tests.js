@@ -1,0 +1,275 @@
+// Prove automatiche di AO3 Covers, con dati inventati. Da lanciare prima di ogni nuova versione.
+import * as E from '../app/epub.js';
+import * as L from '../app/library.js';
+import * as S from '../app/store.js';
+import * as A from '../app/ao3read.js';
+import * as P from '../app/photos.js';
+import * as C from '../app/covers.js';
+import { setLang, tr } from '../app/i18n.js';
+
+/* ---------- piccolo banco di prova ---------- */
+const out = document.getElementById('out');
+let section = null, ok = 0, ko = 0;
+const group = name => { out.insertAdjacentHTML('beforeend', `<h2>${name}</h2><ul></ul>`); section = out.lastElementChild; };
+const show = (cls, text, detail) => {
+  const li = document.createElement('li'); li.className = cls; li.textContent = text;
+  section.append(li);
+  if (detail) { const pre = document.createElement('pre'); pre.textContent = detail; section.append(pre); }
+};
+async function test(name, fn) {
+  try { await fn(); ok++; show('ok', '✓ ' + name); }
+  catch (e) { ko++; show('ko', '✗ ' + name, e?.stack || String(e)); }
+}
+const check = (cond, msg) => { if (!cond) throw new Error(msg); };
+const same = (a, b, msg) => check(JSON.stringify(a) === JSON.stringify(b), `${msg}: atteso ${JSON.stringify(b)}, trovato ${JSON.stringify(a)}`);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- dati inventati ---------- */
+const aoHtml = ({ title = 'Fake Fic', id = '999999001', series = '' } = {}) => `<html><head><title>${title} - Test</title><style>p{}</style></head><body>
+<div id="preface"><div class="meta"><h1>${title}</h1><div class="byline">by <a rel="author" href="/users/x">TestAuthor</a></div>
+<p class="message"><a href="https://archiveofourown.org/works/${id}">https://archiveofourown.org/works/${id}</a></p>
+<dl class="tags"><dt>Rating:</dt><dd><a>Teen And Up Audiences</a></dd><dt>Fandom:</dt><dd><a>Fake Fandom</a></dd>
+<dt>Relationship:</dt><dd><a>Alpha | A/Beta | B</a></dd>${series}
+<dt>Stats:</dt><dd>Published: 2026-01-01 Words: 1,000 Chapters: 2/2</dd></dl>
+<p>Summary</p><blockquote>A test summary.</blockquote></div></div>
+<div id="chapters"><h2 class="toc-heading">One</h2><div class="userstuff"><p>First chapter text.</p><p>More.</p></div>
+<h2 class="toc-heading">Two</h2><div class="userstuff"><p>Second chapter text.</p></div></div></body></html>`;
+const htmlFile = (o, name = 'fake.html') => new File([aoHtml(o)], name, { type: 'text/html' });
+const jpeg = color => new Promise(r => { const c = document.createElement('canvas'); c.width = 12; c.height = 18; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 12, 18); c.toBlob(r, 'image/jpeg'); });
+// nomi dei file dentro uno zip (dalla directory centrale, così si vedono anche i doppioni)
+async function zipNames(blob) {
+  const buf = await blob.arrayBuffer(), dv = new DataView(buf);
+  let e = buf.byteLength - 22; while (dv.getUint32(e, true) !== 0x06054b50) e--;
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), names = [];
+  for (let k = 0; k < n; k++) { const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true); names.push(new TextDecoder().decode(new Uint8Array(buf, p + 46, nl))); p += 46 + nl + el + cl; }
+  return names;
+}
+// com'è fatto un EPUB: ordine delle pagine, copertina (colore), doppioni
+async function inspect(blob) {
+  const bk = await E.readEpub(new File([blob], 'x.epub'));
+  const opf = new DOMParser().parseFromString(bk.opfText, 'application/xml');
+  const items = [...opf.getElementsByTagName('item')], ids = items.map(i => i.getAttribute('id'));
+  const names = await zipNames(blob);
+  const metaCover = [...opf.getElementsByTagName('meta')].filter(m => m.getAttribute('name') === 'cover').map(m => m.getAttribute('content'));
+  const cov = items.find(i => /cover-image/.test(i.getAttribute('properties') || '')) || items.find(i => i.getAttribute('id') === metaCover[0]);
+  const bmp = await createImageBitmap(new Blob([await bk.zip.bytes(bk.base + cov.getAttribute('href'))]));
+  const cx = new OffscreenCanvas(1, 1).getContext('2d'); cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, 1, 1).data;
+  return {
+    book: bk, names, spine: [...opf.getElementsByTagName('itemref')].map(i => i.getAttribute('idref')),
+    dupIds: ids.filter((x, i) => ids.indexOf(x) !== i), dupFiles: names.filter((x, i) => names.indexOf(x) !== i),
+    rgb: [px[0], px[1], px[2]].map(v => v > 128 ? 1 : 0).join('')
+  };
+}
+const workPage = ({ id, title = 'Mock Work', ch = '4/?' }) => `<html><body><div id="header"></div><div id="main"><dl class="work meta group">
+<dd class="rating tags"><a class="tag">Mature</a></dd><dd class="fandom tags"><a class="tag">Fake Fandom</a></dd><dd class="relationship tags"><a class="tag">A/B</a></dd>
+<dd class="language">English</dd><dd class="series"><span class="position">Part 2 of <a href="/series/999999501">Mock Series</a></span></dd>
+<dl class="stats"><dd class="published">2026-01-01</dd><dd class="status">2026-12-05</dd><dd class="words">5,000</dd><dd class="chapters">${ch}</dd></dl></dl>
+<h2 class="title">${title}</h2><h3 class="byline"><a rel="author" href="/users/t">TestAuthor</a></h3>
+<div class="preface"><div class="summary"><blockquote>Mock summary.</blockquote></div></div></div></body></html>`;
+const blurb = (id, ch, title, part) => `<li class="work blurb group"><div class="header"><h4 class="heading"><a href="/works/${id}">${title}</a> by <a rel="author" href="/users/t">TestAuthor</a></h4>
+<h5 class="fandoms"><a class="tag">Fake Fandom</a></h5><ul class="required-tags"><li><span class="rating" title="Teen And Up Audiences"></span></li></ul><p class="datetime">05 Dec 2026</p></div>
+<ul class="tags"><li class="relationships"><a class="tag">A/B</a></li><li class="freeforms"><a class="tag">Fluff</a></li></ul><blockquote class="summary">Sum</blockquote>
+<ul class="series"><li>Part <strong>${part}</strong> of <a href="/series/999999501">Mock Series</a></li></ul>
+<dl class="stats"><dd class="language">English</dd><dd class="words">1,000</dd><dd class="chapters">${ch}</dd></dl></li>`;
+
+// questa pagina ha una sua memoria (indirizzo diverso dall'app): si parte e si finisce da vuoti
+async function wipe() { await S.clear('kv'); await S.clear('photos'); await L.reloadLibrary(); }
+
+/* ---------- prove ---------- */
+await wipe();
+
+group('EPUB');
+await test('HTML di AO3 → EPUB → riletto: dati, capitoli, niente doppioni', async () => {
+  const b = await E.readBook(htmlFile());
+  same([b.type, b.meta.title, b.meta.workId, b.chapters.length], ['html', 'Fake Fic', '999999001', 2], 'dati letti');
+  const blob = await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false });
+  const r = await inspect(blob);
+  same(r.names[0], 'mimetype', 'primo file');
+  same(r.spine, ['cover', 'info', 'cap1', 'cap2'], 'ordine delle pagine');
+  same([r.dupIds.length, r.dupFiles.length], [0, 0], 'doppioni');
+  const info = await E.libraryInfo(r.book);
+  same([info.works.length, info.works[0].title, info.works[0].workId, info.works[0].relationships], [1, 'Fake Fic', '999999001', ['Alpha | A/Beta | B']], 'dati nella pagina About');
+});
+await test('Cambio copertina a un EPUB fatto con l\'app: una sola copertina, quella nuova', async () => {
+  const b = await E.readBook(htmlFile());
+  let blob = await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false });
+  for (const [color, rgb] of [['#00ff00', '010'], ['#0000ff', '001']]) {
+    blob = await E.addCoverToEpub((await inspect(blob)).book, await jpeg(color));
+    const r = await inspect(blob);
+    same([r.spine.slice(0, 2), r.rgb, r.dupIds.length, r.dupFiles.length], [['cover', 'info'], rgb, 0, 0], 'dopo il cambio ' + color);
+  }
+});
+await test('Copertina a un EPUB non fatto con l\'app, tre volte: una sola copertina, il resto intatto', async () => {
+  const ext = await E.writeZip([{ name: 'mimetype', data: 'application/epub+zip', store: true },
+    { name: 'META-INF/container.xml', data: '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>' },
+    { name: 'OEBPS/content.opf', data: '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Ext</dc:title><dc:identifier id="id">x</dc:identifier></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="ff.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>' },
+    { name: 'OEBPS/ff.css', data: 'p{color:red}' },
+    { name: 'OEBPS/c1.xhtml', data: '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p><p>There</p></body></html>' }]);
+  let bk = await E.readEpub(new File([ext], 'ext.epub'));
+  for (const [color, rgb] of [['#ff0000', '100'], ['#00ff00', '010'], ['#0000ff', '001']]) {
+    const blob = await E.addCoverToEpub(bk, await jpeg(color));
+    const r = await inspect(blob);
+    same([r.spine, r.rgb, r.dupIds.length, r.dupFiles.length], [['ff-cover', 'c1'], rgb, 0, 0], 'dopo la copertina ' + color);
+    bk = r.book;
+  }
+  same(await bk.zip.text('OEBPS/ff.css'), 'p{color:red}', 'il foglio di stile del libro');
+});
+await test('Serie unita in un libro: parti in ordine, libro riaperto come serie', async () => {
+  const ser = n => `<dt>Series:</dt><dd>Part ${n} of <a href="https://archiveofourown.org/series/999999501">Mock Series</a></dd>`;
+  const p1 = await E.readBook(htmlFile({ title: 'Part One', id: '999999011', series: ser(1) }));
+  const p2 = await E.readBook(htmlFile({ title: 'Part Two', id: '999999012', series: ser(2) }));
+  const meta = { ...p1.meta, title: 'Mock Series', mergedSeries: true, workId: '', url: p1.meta.series.url, series: { name: 'Mock Series', index: 1 }, summary: '' };
+  const blob = await E.buildEpubFromHtml([p1, p2], meta, await jpeg('#ff0000'), { embedImages: false });
+  const r = await inspect(blob);
+  same(r.spine.slice(0, 4), ['cover', 'p1-info', 'p1-cap1', 'p1-cap2'], 'pagine della parte 1');
+  const info = await E.libraryInfo(r.book);
+  same([info.works.map(w => w.title), info.series.name, info.series.url], [['Part One', 'Part Two'], 'Mock Series', 'https://archiveofourown.org/series/999999501'], 'serie riletta');
+  const parts = await E.unpackAppEpub(r.book);
+  same(parts.map(w => [w.meta.title, w.chapters.length]), [['Part One', 2], ['Part Two', 2]], 'parti riaperte');
+});
+
+group('Libreria');
+const U = id => 'https://archiveofourown.org/series/' + id, Wk = id => 'https://archiveofourown.org/works/' + id;
+const work = (wid, sid, sname, author = 'TestAuthor') => ({ title: 'Fic ' + wid, authors: [author], url: Wk(wid), workId: wid, chaptersDone: 1, chaptersTotal: '1', complete: true, relationships: ['A/B'], series: { name: sname, index: 1, url: U(sid) } });
+const paste = d => L.addFromText('AO3COVERS:' + JSON.stringify(d));
+await test('Serie salvata solo come link: quando arrivano i dati tiene stato, stelle, note, liste, coda', async () => {
+  const r = await L.addFromText(U('999999101'));
+  const stub = await S.get('kv', 'lib:' + r.id);
+  Object.assign(stub, { status: 'Reading', stars: 5, note: 'nota', lists: ['Preferite'], queue: 3 });
+  await S.put('kv', 'lib:' + r.id, stub); await L.reloadLibrary();
+  const r2 = await paste({ k: 's', name: 'Fake Series', url: U('999999101'), works: [work('999999111', '999999101', 'Fake Series')] });
+  const a = await S.get('kv', 'lib:' + r2.id);
+  same([r2.id, a.title, a.stub, a.status, a.stars, a.note, a.lists, a.queue, !!a.newChapters], ['s:999999101', 'Fake Series', false, 'Reading', 5, 'nota', ['Preferite'], 3, false], 'serie completata');
+});
+await test('Due serie diverse con lo stesso nome restano separate', async () => {
+  const a = await paste({ k: 's', name: 'Drabbles', url: U('999999102'), works: [work('999999121', '999999102', 'Drabbles', 'AuthorA')] });
+  const b = await paste({ k: 's', name: 'Drabbles', url: U('999999103'), works: [work('999999122', '999999103', 'Drabbles', 'AuthorB')] });
+  const x = await S.get('kv', 'lib:' + a.id), y = await S.get('kv', 'lib:' + b.id);
+  same([a.id, b.id, x.authors, y.authors], ['s:999999102', 's:999999103', ['AuthorA'], ['AuthorB']], 'due voci');
+});
+await test('Voci vecchie (serie col nome, "solo link") passano alle chiavi nuove senza perdere niente', async () => {
+  const base = { kind: 'series', authors: ['Old'], works: [{ id: 'w999999141', title: 'Old fic' }], words: 10, complete: true, chaptersDone: 1, chaptersTotal: '1', stars: 0, note: '', chapter: 0, queue: null, added: 1, thumb: '', relationships: ['C/D'] };
+  await S.put('kv', 'lib:s:Legacy Series', { ...base, id: 's:Legacy Series', title: 'Legacy Series', url: U('999999104'), status: 'Completed', note: 'nota vecchia' });
+  await S.put('kv', 'lib:s:link:999999104', { ...base, id: 's:link:999999104', title: 'AO3 series 999999104', url: U('999999104'), stub: true, works: [], status: 'For Later', stars: 4, lists: ['Da rileggere'], relationships: [] });
+  await S.put('kv', 'lib:w999999141', { id: 'w999999141', title: 'Old fic', authors: ['Old'], workId: '999999141', partOf: 's:Legacy Series', status: 'For Later', added: 1 });
+  await L.reloadLibrary();
+  const keys = (await S.all('kv')).map(([k]) => k).filter(k => /999999104|Legacy/.test(k));
+  const c = await S.get('kv', 'lib:s:999999104');
+  same([keys, c.title, c.status, c.stars, c.note, c.lists, (await S.get('kv', 'lib:w999999141')).partOf],
+    [['lib:s:999999104'], 'Legacy Series', 'Completed', 4, 'nota vecchia', ['Da rileggere'], 's:999999104'], 'dopo il passaggio');
+});
+await test('Libro-serie senza link + la stessa serie da AO3 → una voce sola', async () => {
+  await S.put('kv', 'lib:s:Book Series', { id: 's:Book Series', kind: 'series', title: 'Book Series', url: '', authors: ['Old'], works: [{ id: 'w999999151' }], status: 'Reading', note: 'dal libro', stars: 0, added: 1, thumb: '' });
+  await L.reloadLibrary();
+  const d = await paste({ k: 's', name: 'Book Series', url: U('999999105'), works: [work('999999151', '999999105', 'Book Series')] });
+  const x = await S.get('kv', 'lib:' + d.id);
+  same([d.id, !!(await S.get('kv', 'lib:s:Book Series')), x.status, x.note], ['s:999999105', false, 'Reading', 'dal libro'], 'unite');
+});
+await test('Fanfic salvata solo come link: i dati arrivano, le tue scelte restano', async () => {
+  const r = await L.addFromText(Wk('999999161'));
+  const e = await S.get('kv', 'lib:' + r.id); Object.assign(e, { status: 'On Hold', note: 'aspetto' }); await S.put('kv', 'lib:' + r.id, e); await L.reloadLibrary();
+  await L.importAo3({ k: 'w', title: 'Real Title', authors: ['Someone'], url: Wk('999999161'), workId: '999999161', chaptersDone: 3, chaptersTotal: '5', relationships: ['X/Y'] });
+  const x = await S.get('kv', 'lib:w999999161');
+  same([x.title, x.stub, x.status, x.note, x.chaptersDone, x.complete], ['Real Title', false, 'On Hold', 'aspetto', 3, false], 'fanfic completata');
+});
+
+group('Lettura di AO3 (pagine inventate)');
+await test('Pagina di una fanfic: titolo, capitoli, rating, serie', async () => {
+  __ao3[Wk('999999201') + '?view_adult=true'] = { status: 200, data: workPage({ id: '999999201' }) };
+  const d = await A.readAo3('guarda https://archiveofourown.org/works/999999201 bella');
+  same([d.k, d.title, d.chaptersDone, d.chaptersTotal, d.complete, d.rating, d.series?.index, d.series?.name, d.summaryText],
+    ['w', 'Mock Work', 4, '?', false, 'Mature', 2, 'Mock Series', 'Mock summary.'], 'dati');
+});
+await test('Pagina di una serie: tutte le fanfic, con la parte giusta', async () => {
+  __ao3[U('999999501') + '?page=1'] = { status: 200, data: `<html><body><div id="header"></div><div id="main"><h2 class="heading">Mock Series</h2><ul class="series work index group">${blurb('999999601', '3/5', 'Mock One', 1)}${blurb('999999602', '1/1', 'Mock Two', 2)}</ul></div></body></html>` };
+  const d = await A.readAo3(U('999999501'));
+  same([d.k, d.name, d.works.map(w => [w.workId, w.chaptersDone, w.series.index, w.freeform])], ['s', 'Mock Series', [['999999601', 3, 1, ['Fluff']], ['999999602', 1, 2, ['Fluff']]]], 'serie');
+});
+await test('Fanfic eliminata (404) e fanfic solo per chi ha l\'accesso', async () => {
+  __ao3[Wk('999999202') + '?view_adult=true'] = { status: 404, data: '' };
+  __ao3[Wk('999999203') + '?view_adult=true'] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><form id="loginform"></form><p>This work is only available to registered users of the Archive.</p></div></body></html>' };
+  const err = async p => { try { await p; return 'nessun errore'; } catch (e) { return e.message; } };
+  same([await err(A.workChapters('999999202')), await err(A.workChapters('999999203')), await err(A.readAo3(Wk('999999203')))], ['HTTP 404', 'login', 'login'], 'errori');
+});
+
+group('Copertine');
+const photo = async () => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 900;
+  const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 600, 900); g.addColorStop(0, '#d47'); g.addColorStop(1, '#37c'); x.fillStyle = g; x.fillRect(0, 0, 600, 900);
+  const img = new Image(); img.src = c.toDataURL('image/png'); await img.decode();
+  return { imgs: [img], adj: [{ zoom: 1, fx: 0.5, fy: 0.28, flip: false }] };
+};
+await test('Miniature dei modelli: uguali alla copertina vera, solo più piccole', async () => {
+  await C.fontsReady();
+  const ph = await photo(), meta = { title: 'A Fairly Long Fake Title For Testing', authors: ['TestAuthor'], ratingShort: 'T', complete: false, words: 12000, series: { name: 'Mock Series', index: 2 } };
+  const opts = { badgeRating: true, badgeWip: true, badgeWords: true }, bad = [];
+  for (const t of C.TEMPLATES) {
+    const big = C.render(document.createElement('canvas'), t, meta, ph, opts, {});
+    const small = C.render(document.createElement('canvas'), t, meta, ph, opts, {}, 0.3);
+    if (small.width !== 360 || small.height !== 540) { bad.push(`${t.id}: misura ${small.width}×${small.height}`); continue; }
+    // si confrontano le due versioni ridotte a 24×36
+    const px = cv => { const o = new OffscreenCanvas(24, 36).getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(cv, 0, 0, 24, 36); return o.getImageData(0, 0, 24, 36).data; };
+    const a = px(big), b = px(small);
+    let diff = 0; for (let i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i]);
+    diff /= a.length;
+    if (diff > 6) bad.push(`${t.id}: differenza media ${diff.toFixed(1)}`);
+  }
+  check(!bad.length, 'modelli diversi in miniatura: ' + bad.join('; '));
+});
+await test('Anteprima e-ink: solo 4 toni di grigio', async () => {
+  const ph = await photo(), big = C.render(document.createElement('canvas'), C.TEMPLATES[0], { title: 'T', authors: ['A'] }, ph, {}, {});
+  const dst = document.createElement('canvas'); C.einkPreview(big, dst);
+  const d = dst.getContext('2d').getImageData(0, 0, dst.width, dst.height).data, tones = new Set();
+  for (let i = 0; i < d.length; i += 4) tones.add(d[i]);
+  check([...tones].every(v => [0, 85, 170, 255].includes(v)), 'toni trovati: ' + [...tones].slice(0, 10).join(', '));
+});
+
+group('Foto');
+await test('Miniature leggere delle foto (wiki K-pop e Wikimedia)', async () => {
+  same(P.thumbUrl('https://static.wikia.nocookie.net/kpop/images/a/ab/X.jpg/revision/latest/scale-to-width-down/1000?cb=1'), 'https://static.wikia.nocookie.net/kpop/images/a/ab/X.jpg/revision/latest/scale-to-width-down/400?cb=1', 'wiki K-pop');
+  same(P.thumbUrl('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/1000px-X.jpg'), 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/400px-X.jpg', 'Wikimedia');
+});
+await test('Ship e gruppo letti dai tag', async () => {
+  const s = P.parseShip({ relationships: ['Han Jisung | Han/Lee Minho | Lee Know'] });
+  same([s.romantic, s.members.map(m => m.stage), P.groupName({ fandoms: ['Stray Kids (Band)'] }), P.shipKey(s, 'Stray Kids')],
+    [true, ['Han', 'Lee Know'], 'Stray Kids', 'stray kids:han jisung+lee minho'], 'ship');
+});
+
+group('Traduzioni');
+setLang('it');
+await test('Ogni scritta della pagina (fuori dalla guida) ha la traduzione italiana', async () => {
+  const doc = new DOMParser().parseFromString(await (await fetch('../app/index.html', { cache: 'no-store' })).text(), 'text/html');
+  const skip = el => el.closest('script,style,textarea,#guide,[translate="no"],svg');
+  const missing = new Set();
+  for (const el of doc.body.querySelectorAll('[data-i18n]')) if (!skip(el)) { const k = el.innerHTML.replace(/\s+/g, ' ').trim(); if (tr(k) === k) missing.add('[blocco] ' + k.slice(0, 90)); }
+  const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const s = n.data.replace(/\s+/g, ' ').trim();
+    if (!s || !/[A-Za-z]{3,}/.test(s) || skip(n.parentElement) || n.parentElement.closest('[data-i18n]')) continue;
+    if (tr(s) === s) missing.add(s);
+  }
+  for (const el of doc.body.querySelectorAll('[placeholder],[title],[aria-label]')) {
+    if (skip(el)) continue;
+    for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute(a); if (v && /[A-Za-z]{3,}/.test(v) && tr(v) === v) missing.add(`${a}="${v}"`); }
+  }
+  // nomi propri e parole uguali nelle due lingue
+  const SAME = new Set(['AO3 Covers', 'AO3', 'EPUB', 'Readest', 'Xteink', 'Pinterest', 'WIP', 'English', 'Italiano', 'Polaroid', 'Vintage', 'Backup', '2 · Design', 'Zoom', 'fanfic']);
+  const real = [...missing].filter(s => !SAME.has(s));
+  check(!real.length, 'senza traduzione:\n' + real.join('\n'));
+});
+await test('Scritte viste nell\'app aprendo le schede (pagina vera, con ?checkit)', async () => {
+  const fr = document.getElementById('frame');
+  await new Promise(r => { fr.onload = r; fr.src = '../app/index.html?checkit'; });
+  const w = fr.contentWindow, d = fr.contentDocument;
+  await wait(1200);
+  for (const id of ['tabLib', 'tabStats', 'tabGuide', 'tabCovers', 'libToolsBtn', 'libAddBtn']) { d.getElementById(id)?.click(); await wait(400); }
+  const SAME = /^(AO3 Covers|AO3|EPUB|Readest|Xteink|Pinterest|X|WIP|English|Italiano|G|T|M|E|NR|Backup|Zoom|fanfic|2 · Design)$/;
+  const real = [...(w.__missingIT || [])].filter(s => !SAME.test(s));
+  check(w.__missingIT, 'la raccolta delle scritte non è partita');
+  check(!real.length, 'senza traduzione:\n' + real.join('\n'));
+});
+
+await wipe();
+document.getElementById('sum').textContent = ko ? `${ko} prove NON riuscite, ${ok} riuscite.` : `Tutte le ${ok} prove sono riuscite ✓`;
+document.getElementById('sum').className = ko ? 'ko' : 'ok';
+window.__testsDone = { ok, ko };

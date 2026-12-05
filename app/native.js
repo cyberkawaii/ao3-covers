@@ -43,6 +43,17 @@ export async function saveFile(blob, name, { share = true } = {}) {
   return { uri, inDocs };
 }
 
+// Un file da tenere: nell'app Android in Documenti › AO3 Covers (vedi saveFile), nel browser nei download.
+// Nell'app restituisce { uri, inDocs }; nel browser null.
+export async function saveOrDownload(blob, name, { share = true } = {}) {
+  if (isNative) return saveFile(blob, name, { share });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return null;
+}
+
 // Testo o immagine dagli appunti
 export async function readClipboard() {
   const r = await plug('Clipboard').read();

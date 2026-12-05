@@ -1,9 +1,9 @@
-import { readAO3Html, readEpub, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, absAo3, unpackAppEpub } from './epub.js';
+import { readBook, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, absAo3, unpackAppEpub, RATING_SHORT, MOST_EXPLICIT_FIRST } from './epub.js';
 import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl, forgetImages } from './photos.js';
-import { TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
+import { W, H, TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
 import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare } from './library.js';
-import { isNative, saveFile, readClipboard, onShared } from './native.js';
+import { isNative, saveOrDownload, readClipboard, onShared } from './native.js';
 import { ao3Link } from './ao3read.js';
 import { bookmarkletCode } from './bookmarklet.js';
 import { initI18n, setLang, getLang, onLangChange, tr } from './i18n.js';
@@ -37,15 +37,17 @@ async function addFiles(fileList) {
     li.textContent = `Reading ${f.name}…`;
     $('queue').append(li);
     try {
-      const b = /\.epub$/i.test(f.name) || f.type === 'application/epub+zip' ? await readEpub(f) : await readAO3Html(f);
+      const b = await readBook(f);
       books.push(b);
       if (b.type === 'epub') {
         // Un EPUB fatto con l'app ha i dati della fanfic nella pagina iniziale: si usano quelli
         const info = await libraryInfo(b).catch(() => null);
         if (info?.works.length === 1 && info.works[0] !== b.meta) b.meta = { ...b.meta, ...info.works[0] };
         await addBook(b, info);
-        // Le parti dentro un EPUB fatto con l'app, per poterle unire a una parte nuova della serie
-        b.appWorks = await unpackAppEpub(b).catch(() => null);
+        // Le parti dentro un EPUB fatto con l'app, per poterle unire a una parte nuova della serie.
+        // Si aprono tutti i capitoli solo se c'è una serie; altrimenti solo se apri l'anteprima.
+        if (info?.works.some(w => w.series)) b.appWorks = await unpackAppEpub(b).catch(() => null);
+        else b.appUnpack = () => unpackAppEpub(b).catch(() => null);
       } else await addBook(b, null);
       const m = b.meta;
       li.textContent = b.appWorks?.length > 1
@@ -93,7 +95,7 @@ function makeJobs() {
         authors: [...new Set(parts.flatMap(p => p.meta.authors))],
         series: { name, index: 1 }, summary: `Complete series: ${parts.map(p => p.meta.title).join(' · ')}`,
         words: parts.reduce((s, p) => s + p.meta.words, 0), complete: parts.every(p => p.meta.complete),
-        ratingShort: ['E', 'M', 'T', 'G', 'NR'].find(r => parts.some(p => p.meta.ratingShort === r)) || ''
+        ratingShort: MOST_EXPLICIT_FIRST.map(r => RATING_SHORT[r]).find(r => parts.some(p => p.meta.ratingShort === r)) || ''
       };
       list.push({ kind: 'merged', works: parts, meta, memKey: 'series:' + name });
       rest = rest.filter(b => !used.has(b));
@@ -243,6 +245,7 @@ async function openSecond(prefKey) {
   combine();
 }
 async function chooseShip2() {
+  const mine = cur;
   const o = cur.ship2Opts[+$('ship2Sel').value];
   const ship = o ? o.ship : { members: [], romantic: false, label: '' };
   const group = o ? o.group : cur.group;
@@ -261,6 +264,8 @@ async function chooseShip2() {
       for (const id of (await store.get('kv', 'shipUser:' + sl.key)) || []) if (cur.slots[1] === sl) addPhotoCard({ kind: 'user', id, tag: 'Your photo' }, { slot: 1 });
     } catch { /* nessuna memoria */ }
   }
+  // nel frattempo sei passata a un'altra fanfic (o hai cambiato seconda ship): non si tocca niente
+  if (cur !== mine || cur.slots[1] !== sl) return;
   combine();
   searchPhotos(1);
 }
@@ -338,6 +343,8 @@ async function loadPeek() {
   const p = peek;
   if (!p || p.list) return;
   p.list = [];
+  const bk = p.job.book;
+  if (bk?.appUnpack && bk.appWorks === undefined) bk.appWorks = await bk.appUnpack();
   let list = peekChapters(p.job);
   if (list[0]?.scan) {
     const kept = [];
@@ -460,6 +467,7 @@ function setLinks(slot) {
 
 // Ricerca automatica
 async function searchPhotos(slot = 0) {
+  if (!cur?.slots[slot]) return;
   const mine = cur, sl = cur.slots[slot], st = $(STATUS[slot]);
   const alive = () => cur === mine && cur.slots[slot] === sl;
   const { ship, group } = sl;
@@ -527,6 +535,7 @@ function chips(box, items, current, onPick, swatch = false) {
   }
 }
 const STYLE_DEFAULT = { color: 'auto', font: 'auto', fx: 'none', size: 'M', case: 'auto' };
+const TPL_THUMB = 0.3;   // le miniature dei modelli: 360×540 invece di 1200×1800
 function drawTemplates() {
   chips($('colorChips'), COLORS, cur.style.color, id => { cur.style.color = id; drawTemplates(); }, true);
   chips($('fontChips'), TITLE_FONTS, cur.style.font, id => { cur.style.font = id; drawTemplates(); });
@@ -544,7 +553,8 @@ function drawTemplates() {
     cap.className = 'cap'; cap.innerHTML = '<b></b>'; cap.firstChild.textContent = t.name;
     b.append(cv, cap);
     rail.append(b);
-    requestAnimationFrame(() => render(cv, t, cur.job.meta, cur.photoImgs, opts, cur.style));
+    // miniatura: la stessa copertina disegnata in piccolo (a grandezza piena sarebbero 10 volte più lente)
+    requestAnimationFrame(() => render(cv, t, cur.job.meta, cur.photoImgs, opts, cur.style, TPL_THUMB));
     b.onclick = () => { cur.tpl = t; showStep('prev'); };
   }
   rail.scrollLeft = keep;
@@ -626,15 +636,15 @@ $('adjReset').onclick = () => { Object.assign(cur.photoImgs.adj[adjI], { zoom: 1
   });
   cv.addEventListener('pointermove', e => {
     if (!drag) return;
-    const k = 1200 / cv.clientWidth;
+    const k = W / cv.clientWidth;
     const dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
     drag = { x: e.clientX, y: e.clientY };
     const a = cur.photoImgs.adj[adjI], img = cur.photoImgs.imgs[adjI];
     const P = cur.photoImgs, n = P.imgs.length, n1 = P.parts?.[0];
-    let aw = 1200 / n, ah = 1800;
+    let aw = W / n, ah = H;
     if (n1) {   // due ship: ogni foto sta nella sua metà
       const k = adjI < n1 ? n1 : n - n1;
-      if (P.split === 'stack') { aw = 1200 / k; ah = 900; } else { aw = 600 / k; }
+      if (P.split === 'stack') { aw = W / k; ah = H / 2; } else { aw = W / 2 / k; }
     }
     const s = Math.max(aw / img.naturalWidth, ah / img.naturalHeight) * a.zoom;
     const sw = aw / s, sh = ah / s;
@@ -699,14 +709,8 @@ async function confirm({ auto = false } = {}) {
 // Nel browser: scaricamento. Nell'app Android: salvato in Documenti › AO3 Covers, poi si apre "Condividi" (per Readest).
 // Nell'app restituisce { inDocs } (false = solo nella memoria interna dell'app) oppure { failed: true }.
 async function download(file, { share = true } = {}) {
-  if (isNative) {
-    // il menu "Condividi" non si aspetta: la schermata finale compare appena il file è scritto
-    try { return await saveFile(file, file.name, { share }); } catch { return { failed: true }; }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file); a.download = file.name;
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  // il menu "Condividi" non si aspetta: la schermata finale compare appena il file è scritto
+  try { return await saveOrDownload(file, file.name, { share }); } catch { return isNative ? { failed: true } : null; }
 }
 // Nell'app: cosa dire se il file non è finito in Documenti › AO3 Covers ('' = tutto a posto)
 function saveProblem(saved, auto = false) {

@@ -40,6 +40,7 @@ Everything stays on your phone. Fic files and the library are never uploaded any
 - `app/`: the app itself, a PWA in plain HTML, CSS and JavaScript with no build step. Serve the folder with any static server.
 - `android/`: the Android project, made with [Capacitor](https://capacitorjs.com). `app/native.js` connects the app to it.
 - `.github/workflows/`: publishes `app/` to GitHub Pages and builds a signed APK on every push to `main`.
+- `tests/`: automatic checks with made-up data (EPUB building, covers, library, AO3 parsing with fake pages, missing Italian translations). Run `python tests/serve.py` and open http://localhost:8766/tests/. Not part of the website or the APK.
 
 ## Disclaimer
 
