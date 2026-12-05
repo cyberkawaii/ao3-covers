@@ -2,9 +2,11 @@ import { readAO3Html, readEpub, buildEpubFromHtml, addCoverToEpub, fileNameFor, 
 import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage } from './photos.js';
 import { TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
-import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash } from './library.js';
+import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare } from './library.js';
+import { isNative, saveFile, readClipboard, onShared } from './native.js';
+import { ao3Link } from './ao3read.js';
 import { bookmarkletCode } from './bookmarklet.js';
-import { initI18n, setLang, getLang, onLangChange } from './i18n.js';
+import { initI18n, setLang, getLang, onLangChange, tr } from './i18n.js';
 initI18n();
 
 const $ = id => document.getElementById(id);
@@ -661,11 +663,12 @@ async function confirm({ auto = false } = {}) {
     } else photoDesc = mainDesc = descOf(cur.photo, adj);
     await store.put('kv', job.memKey, { photo: photoDesc, tpl: cur.tpl.id, style: { ...cur.style }, date: Date.now() }).catch(() => {});
     if (cur.ship.members.length) await store.put('kv', 'ship:' + cur.key, mainDesc).catch(() => {});
-    download(lastOut);
+    await download(lastOut, { share: !auto });
     if (auto) return nextJob();
     $('doneName').textContent = name;
     $('doneImages').textContent = imgNote; $('doneImages').hidden = !imgNote;
-    $('shareBtn').hidden = !(navigator.canShare && navigator.canShare({ files: [lastOut] }));
+    $('shareBtn').hidden = isNative || !(navigator.canShare && navigator.canShare({ files: [lastOut] }));
+    $('doneWeb').hidden = isNative; $('doneNative').hidden = !isNative;
     $('nextBtn').textContent = cur.redo || ji + 1 >= jobs.length ? 'Finish' : 'Next fic';
     showStep('done');
   } catch (e) {
@@ -674,7 +677,12 @@ async function confirm({ auto = false } = {}) {
     btn.disabled = false; btn.textContent = 'Confirm';
   }
 }
-function download(file) {
+// Nel browser: scaricamento. Nell'app Android: salvato in Documenti › AO3 Covers, poi si apre "Condividi" (per Readest)
+async function download(file, { share = true } = {}) {
+  if (isNative) {
+    try { await saveFile(file, file.name, { share }); } catch { alertBox('Couldn\'t save the file.'); }
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.append(a); a.click(); a.remove();
@@ -693,6 +701,12 @@ const userPhoto = slot => async e => {
 const pastePhoto = slot => async () => {
   const st = $(STATUS[slot]);
   try {
+    if (isNative) {
+      const r = await readClipboard();
+      if (r.image) { await useUserPhoto(slot, r.image); st.textContent = 'Photo pasted ✓'; }
+      else st.textContent = 'There\'s no photo to paste: long-press a photo, tap “Copy image”, then try again.';
+      return;
+    }
     for (const item of await navigator.clipboard.read()) {
       const type = item.types.find(t => t.startsWith('image/'));
       if (type) { await useUserPhoto(slot, await item.getType(type)); st.textContent = 'Photo pasted ✓'; return; }
@@ -700,7 +714,7 @@ const pastePhoto = slot => async () => {
     st.textContent = 'There\'s no photo to paste: long-press a photo, tap “Copy image”, then try again.';
   } catch { st.textContent = 'This browser doesn\'t let me read copied photos: save the photo and use “Use my own photo”.'; }
 };
-if (navigator.clipboard?.read) {
+if (isNative || navigator.clipboard?.read) {
   $('pastePhoto').hidden = false; $('pastePhoto2').hidden = false;
   $('pastePhoto').onclick = pastePhoto(0); $('pastePhoto2').onclick = pastePhoto(1);
 }
@@ -792,7 +806,7 @@ function showSummary() {
 $('nextBtn').onclick = nextJob;
 $('summaryHome').onclick = goHome;
 $('exportBtn').onclick = async () => {
-  try { download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`)); $('backupStatus').textContent = 'Backup saved to your downloads.'; }
+  try { await download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`)); $('backupStatus').textContent = isNative ? 'Backup saved in Documents › AO3 Covers.' : 'Backup saved to your downloads.'; }
   catch (e) { $('backupStatus').textContent = 'Couldn\'t save the backup: ' + e.message; }
 };
 $('importIn').onchange = async e => {
@@ -885,6 +899,21 @@ document.querySelectorAll('[data-copy-bookmark]').forEach(b => b.onclick = async
 (async () => {
   await loadOpts();
   await initLibrary();
+  // App Android: link di AO3, file e foto arrivati da "Condividi" o da "Apri con"
+  if (isNative) onShared(async ({ text, files }) => {
+    if (text && ao3Link(text) && !files.length) { showTab('lib'); await addFromShare(text); return; }
+    const imgs = files.filter(f => f.type.startsWith('image/')), docs = files.filter(f => !f.type.startsWith('image/'));
+    if (imgs.length) {
+      if (cur && inWork) { showTab('covers'); showStep('photo'); await useUserPhoto(0, imgs[0]); }
+      else { showTab('covers'); const li = document.createElement('li'); li.textContent = tr('To use a shared photo, first open a fic and start making its cover, then share the photo again.'); $('queue').append(li); }
+      return;
+    }
+    if (docs.length) {
+      showTab('covers');
+      await addFiles(docs);
+      if (books.length) { await fontsReady(); jobs = makeJobs(); startJob(0); }
+    } else if (text) { showTab('lib'); await addFromShare(text); }
+  });
   // File arrivati dal menu "Condividi" di Android
   if (location.search.includes('inbox')) {
     try {
@@ -914,7 +943,7 @@ document.querySelectorAll('[data-copy-bookmark]').forEach(b => b.onclick = async
       if (has && !(await navigator.storage.persisted())) await navigator.storage.persist();
     } catch { /* non disponibile */ }
   }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative) {
     // Avviso quando su Netlify c'è una versione nuova
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) $('updateBar').hidden = false; });

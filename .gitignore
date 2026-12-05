@@ -7,3 +7,5 @@ android/local.properties
 *.jks
 keystore-info.txt
 proposte-grafica.html
+firma-app/
+.claude/

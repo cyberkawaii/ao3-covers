@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.cyberkawaii.ao3covers",
+  "appName": "AO3 Covers",
+  "webDir": "app",
+  "android": {
+    "backgroundColor": "#990000"
+  }
+}

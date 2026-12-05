@@ -3,6 +3,8 @@
 import * as store from './store.js';
 import { readEpub, readAO3Html, libraryInfo, absAo3 } from './epub.js';
 import { t, tr, getLang } from './i18n.js';
+import { isNative, saveFile, readClipboard, writeClipboard, shareText } from './native.js';
+import { ao3Link, readAo3, workChapters } from './ao3read.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'lib:';
@@ -268,8 +270,9 @@ async function shareList() {
     return `• ${e.title}${e.authors?.length ? ' — ' + e.authors.join(', ') : ''}${info ? '\n  ' + info : ''}${e.url ? '\n  ' + e.url : ''}`;
   }).join('\n\n');
   try {
+    if (isNative) { await shareText(tr(viewName()), text); return; }
     if (navigator.share) { await navigator.share({ title: tr(viewName()), text }); return; }
-  } catch (err) { if (err?.name === 'AbortError') return; }
+  } catch (err) { if (err?.name === 'AbortError' || isNative) return; }
   try { await navigator.clipboard.writeText(text); $('libImportStatus').textContent = `List copied (${rows.length} fics): paste it in a chat.`; }
   catch { $('libImportStatus').textContent = 'Couldn\'t share or copy the list in this browser.'; }
 }
@@ -289,9 +292,16 @@ function exportSheet() {
   const rows = [...lib].sort((a, b) => a.title.localeCompare(b.title));
   const yn = v => v === 'Yes' || v === 'No' ? tr(v) : v;
   const csv = '﻿' + [cols.map(c => tr(c[0])), ...rows.map(e => cols.map(c => yn(c[1](e))))].map(r => r.map(cell).join(';')).join('\r\n');
+  const csvName = `ao3-covers-library-${new Date().toLocaleDateString('sv')}.csv`;
+  if (isNative) {
+    saveFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), csvName)
+      .then(() => { $('libImportStatus').textContent = `Spreadsheet saved in Documents › AO3 Covers (${rows.length} rows).`; })
+      .catch(() => { $('libImportStatus').textContent = 'Couldn\'t save the spreadsheet.'; });
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `ao3-covers-library-${new Date().toLocaleDateString('sv')}.csv`;
+  a.download = csvName;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   $('libImportStatus').textContent = `Spreadsheet saved to your downloads (${rows.length} rows). It opens in Excel, Google Sheets or Numbers.`;
@@ -875,12 +885,58 @@ export async function addFromText(text) {
     }
     return r;
   }
+  // Nell'app Android: i dati si leggono direttamente da AO3
+  if (isNative && ao3Link(text)) {
+    try {
+      const r = await importAo3(await readAo3(text));
+      if (r.series) for (const x of lib.filter(x => x.stub && x.kind === 'series' && x.url === lib.find(y => y.id === r.id)?.url)) {
+        await store.del('kv', KEY + x.id).catch(() => {}); lib = lib.filter(y => y !== x);
+      }
+      return r;
+    } catch (e) {
+      const r = await addByLink(text);
+      r.why = e.message === 'login' ? 'login' : 'offline';
+      return r;
+    }
+  }
   return addByLink(text);
 }
 function showAdded(r, how) {
-  $('libImportStatus').textContent = `${how}: “${r.title}”.`;
+  $('libImportStatus').textContent = `${how}: “${r.title}”.` + (r.why === 'login'
+    ? ' ' + tr('Only the link is saved: this fic is visible only to people logged in to AO3. Download it from AO3 and open it in the app to get the details.')
+    : r.why ? ' ' + tr('Only the link is saved: I couldn\'t reach AO3 (are you offline?). Share the link again later to get the details.') : '');
   ui.status = 'All'; ui.tags = []; ui.q = ''; $('libSearch').value = '';
   openDetail(r.id);
+}
+// Link condiviso da un'altra app ("Condividi → AO3 Covers")
+export async function addFromShare(text) {
+  await load();
+  $('libImportStatus').textContent = tr('Reading the fic from AO3…');
+  try { showAdded(await addFromText(text), 'Added from AO3'); }
+  catch { $('libImportStatus').textContent = tr('That isn\'t an AO3 link (it should contain archiveofourown.org/works/… or /series/…).'); }
+}
+// Nell'app Android: controlla su AO3 le fanfic non complete (capitoli nuovi) e completa quelle salvate solo come link
+async function checkUpdates() {
+  const st = $('libImportStatus'), btn = $('libCheckBtn');
+  const todo = lib.filter(e => e.kind !== 'series' && e.workId && (e.complete === false || e.stub));
+  if (!todo.length) { st.textContent = tr('All your fics are complete: nothing to check.'); return; }
+  btn.disabled = true;
+  let news = 0, fails = 0;
+  for (const [i, e] of todo.entries()) {
+    st.textContent = t('Checking AO3… {n} of {total}', { n: i + 1, total: todo.length });
+    try {
+      const before = e.chaptersDone || 0, wasStub = e.stub;
+      await importAo3(await workChapters(e.workId));
+      const now = lib.find(x => x.id === e.id);
+      if (now && !wasStub && (now.chaptersDone || 0) > before) news++;
+    } catch { fails++; }
+    await new Promise(r => setTimeout(r, 1500));   // senza fretta: AO3 rallenta chi chiede troppe pagine
+  }
+  btn.disabled = false;
+  st.textContent = (news ? t('{n} fics have new chapters: they are marked “new chapters”.', { n: news }) : tr('No new chapters.'))
+    + (fails ? ' ' + t('{n} couldn\'t be checked (deleted, hidden or only for logged-in users).', { n: fails }) : '');
+  if (news) ui.status = 'WIP';
+  drawList();
 }
 export async function addFromHash(json) {
   await load();
@@ -915,12 +971,13 @@ export async function initLibrary() {
   // Incolla dal segnalibro di AO3 (o un link)
   $('libPasteBtn').onclick = async () => {
     let text = '';
-    try { text = await navigator.clipboard.readText(); } catch { /* il browser non lo permette: si incolla a mano */ }
+    try { text = isNative ? (await readClipboard()).text || '' : await navigator.clipboard.readText(); } catch { /* il browser non lo permette: si incolla a mano */ }
     if (!text) { $('libPasteBox').hidden = false; $('libPasteIn').focus(); $('libImportStatus').textContent = 'Paste here (long-press → Paste), then tap Add.'; return; }
     try { showAdded(await addFromText(text), 'Added'); }
     catch { $('libPasteBox').hidden = false; $('libPasteIn').value = ''; $('libImportStatus').textContent = 'Nothing from AO3 to paste. On a fic\'s AO3 page tap the bookmark, then “Copy for the app”. Or paste a fic\'s link here.'; }
   };
   $('libRandomBtn').onclick = randomPick;
+  if (isNative) { $('libCheckBtn').hidden = false; $('libCheckBtn').onclick = checkUpdates; }
   $('libSelBtn').onclick = () => { ui.sel = ui.sel ? null : new Set(); ui.selPanel = ''; ui.selMsg = ''; drawList(); if (ui.sel) $('libList').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('libShareBtn').onclick = shareList;
   $('libExportBtn').onclick = exportSheet;

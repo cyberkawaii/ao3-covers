@@ -2,15 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AO3 Covers</title>
 <meta name="theme-color" content="#990000">
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Bebas+Neue&family=Caveat:wght@600&family=Cormorant+Garamond:ital,wght@1,500&family=DM+Serif+Display&family=Inter:wght@500;700&family=Playfair+Display:wght@700&family=Special+Elite&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Stile “Archivio”: i colori di AO3 di giorno, nero OLED con accenti lilla di notte.
    Il tema segue il telefono; il pulsante in alto lo fissa su giorno o notte (data-theme sull'html). */
@@ -21,7 +19,9 @@
   --accSoft:light-dark(#f6e3e3,#241a38);--hd:light-dark(#990000,#000);--hdInk:light-dark(#fff,#ece8f4);
   --gold:light-dark(#b07d00,#e8c25a);--danger:light-dark(#b3261e,#ff8a80);
   --serif:Georgia,"Times New Roman",serif;--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --navH:66px}
+  --navH:66px;
+  /* margini di sistema: nel browser env(), nell'app Android anche le variabili che mette Capacitor */
+  --sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--sab:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -30,7 +30,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);over
 .ico.s{width:18px;height:18px}
 
 /* barra in alto */
-.appbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);padding-top:calc(10px + env(safe-area-inset-top));
+.appbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);padding-top:calc(10px + var(--sat));
   background:var(--hd);color:var(--hdInk);border-bottom:3px solid light-dark(#5e0000,#262031)}
 .appbar .logo{width:40px;height:40px;flex:none}
 .brand{flex:1;line-height:1.1}
@@ -41,7 +41,7 @@ h1{font:700 21px/1.1 var(--serif);margin:0;letter-spacing:.2px}
 .appbar .langbtn{min-height:34px;padding:0 12px;font-size:13px;border-radius:999px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 45%,transparent)}
 
 /* barra in basso */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;height:calc(var(--navH) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;height:calc(var(--navH) + var(--sab));padding-bottom:var(--sab);
   background:light-dark(#fff,#000);border-top:1px solid var(--line)}
 .tabs button{flex:1;flex-direction:column;gap:3px;min-height:0;height:100%;padding:0;border:0;border-radius:0;background:none;color:var(--soft);font:600 11px var(--ui)}
 .tabs .pill{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;position:relative;transition:background .15s}
@@ -51,10 +51,10 @@ h1{font:700 21px/1.1 var(--serif);margin:0;letter-spacing:.2px}
 .tabs .badge:empty{display:none}
 /* sui siti gratuiti Netlify mette il suo riquadro in basso a destra: la barra sale e lo lascia sotto */
 :root.nl-badge{--navH:128px}
-:root.nl-badge .tabs{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+:root.nl-badge .tabs{padding-bottom:calc(62px + var(--sab))}
 :root.nl-badge .tabs button{height:66px}
 
-main{padding:14px max(4vw,12px) calc(var(--navH) + 40px + env(safe-area-inset-bottom));max-width:980px;margin:0 auto}
+main{padding:14px max(4vw,12px) calc(var(--navH) + 40px + var(--sab));max-width:980px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:0 0 14px}
 h2{font:700 23px/1.2 var(--serif);margin:0 0 10px}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:180px;border:2px dashed var(--line);border-radius:10px;text-align:center;padding:20px;cursor:pointer;background:var(--field)}
@@ -170,12 +170,12 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 .lib li.picked{background:var(--accSoft);border-radius:10px}
 .lib li.picked .chk{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .qbtns{display:flex;flex-direction:column;gap:4px}.qbtns button{min-height:38px;width:44px;padding:0}
-.selbar{position:sticky;bottom:calc(var(--navH) + 10px + env(safe-area-inset-bottom));z-index:5;margin-top:10px;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.selbar{position:sticky;bottom:calc(var(--navH) + 10px + var(--sab));z-index:5;margin-top:10px;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 .selhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.selhead b{flex:1;min-width:110px}
 .selbar button{min-height:40px;font-size:14px;padding:0 14px}
 .selpanel{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .selbar .note{margin:8px 0 0}
-.fab{position:fixed;right:max(16px,calc(50vw - 474px));bottom:calc(var(--navH) + 16px + env(safe-area-inset-bottom));z-index:20;min-height:54px;padding:0 20px 0 16px;border-radius:14px;
+.fab{position:fixed;right:max(16px,calc(50vw - 474px));bottom:calc(var(--navH) + 16px + var(--sab));z-index:20;min-height:54px;padding:0 20px 0 16px;border-radius:14px;
   background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,.3)}
 #libDetail:not([hidden])~.fab{display:none}
 
@@ -220,7 +220,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 /* fogli che salgono dal basso (menu) */
 .sheet-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5)}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:560px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;border:1px solid var(--line);border-bottom:0;
-  padding:8px 8px calc(16px + env(safe-area-inset-bottom));transform:translateY(110%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
+  padding:8px 8px calc(16px + var(--sab));transform:translateY(110%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
 .sheet.open{transform:none;visibility:visible;transition:transform .22s ease}
 .grab{width:40px;height:4px;border-radius:4px;background:var(--line);margin:4px auto 10px}
 .sheet h3{font:700 12.5px var(--ui);color:var(--soft);margin:0 12px 6px;text-transform:uppercase;letter-spacing:.06em}
@@ -240,7 +240,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 .guide details>p{font-size:15px;margin:0 0 12px}
 .guide h3{font:700 15px var(--ui);margin:14px 0 4px}
 .guide b{color:light-dark(#1d1d1d,#fff)}
-.updatebar{position:fixed;left:12px;right:12px;bottom:calc(var(--navH) + 12px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;z-index:50;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.updatebar{position:fixed;left:12px;right:12px;bottom:calc(var(--navH) + 12px + var(--sab));max-width:560px;margin:0 auto;z-index:50;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .updatebar span{flex:1 1 180px;font-size:15px}
 .adjusting #batchRow{display:none}
 [hidden]{display:none!important}
@@ -273,7 +273,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/><path d="M14 3v7l-2-1.5L10 10V3"/></symbol>
-  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 8.5l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></symbol><path d="M12 16V4M7 8.5l5-5 5 5M5 20h14"/></symbol>
 </svg>
 <header class="appbar">
   <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor" opacity=".16"/><rect x="9" y="6" width="20" height="28" rx="2.5" fill="#fff"/><rect x="9" y="6" width="4" height="28" rx="1.5" fill="#dcd0d0"/><path d="M21 6h6v12l-3-2.4-3 2.4z" fill="var(--acc)"/><path d="M16 25h9M16 28.5h6" stroke="var(--acc)" stroke-width="1.6" stroke-linecap="round"/><path d="M31.5 24.5l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z" fill="#fff"/></svg>
@@ -408,7 +408,8 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
       <div class="done">
         <h2>EPUB ready</h2>
         <p id="doneName" translate="no"></p>
-        <p class="note" data-i18n>In the download notification tap <b>Open</b> and choose <b>Readest</b>. Readest then syncs it to the Xteink as usual.</p>
+        <p class="note" id="doneWeb" data-i18n>In the download notification tap <b>Open</b> and choose <b>Readest</b>. Readest then syncs it to the Xteink as usual.</p>
+        <p class="note" id="doneNative" data-i18n hidden>It's saved in <b>Documents › AO3 Covers</b>. In the menu that opens choose <b>Readest</b> (or tap <b>Download again</b> to open the menu again).</p>
         <p class="note" id="doneImages" hidden></p>
         <div class="row" style="justify-content:center;margin-top:14px"><button id="againBtn">Download again</button><button id="shareBtn" hidden>Share</button><button class="main" id="nextBtn">Next</button></div>
       </div>
@@ -474,6 +475,7 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
   </div>
   <div class="sheet" id="sheetTools" role="dialog" aria-label="Library tools">
     <div class="grab"></div><h3>Library tools</h3>
+    <button id="libCheckBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg><span>Check AO3 for updates<small>New chapters of the fics that aren't complete</small></span></button>
     <button id="libSelBtn" aria-pressed="false"><svg class="ico"><use href="#i-check"/></svg><span>Select several<small>Change status, lists or queue of many fics at once</small></span></button>
     <button id="libShareBtn"><svg class="ico"><use href="#i-share"/></svg><span>Share this list<small>The fics you see now, as text for a chat</small></span></button>
     <button id="libHideBtn"><svg class="ico"><use href="#i-eyeoff"/></svg><span>Hide tags<small>Fics with these tags won't show</small></span></button>
@@ -637,6 +639,25 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
           </ul>
           <p class="note"><b>Se nel tuo browser qualcosa non funziona</b>, ci sono due metodi che vanno ovunque. Il primo è scaricare la fanfic da AO3 (<b>Download → HTML</b>) e aprirla nell'app: prende tutti i dati. Il secondo è <b>Aggiungi con link</b>, che salva subito il link; i dati li aggiungi dopo.</p>
         </details>
+
+        <details><summary>11 · L'app Android (APK)</summary>
+          <p>Su Android puoi installare AO3 Covers come app vera e propria. Ha tutte le funzioni del sito, funziona sempre senza internet e in più legge AO3 da sola. Su iPhone resta il sito.</p>
+          <h3>Installarla e aggiornarla</h3>
+          <ul>
+            <li>Dal telefono apri la pagina <b>Releases</b> del progetto su GitHub (devi aver fatto l'accesso al tuo account GitHub) e tocca il file <b>AO3-Covers-….apk</b> dell'ultima versione.</li>
+            <li>Aprilo per installarlo. La prima volta Android chiede di permettere l'installazione da quell'app (Chrome o Firefox): tocca <b>Impostazioni</b> → attiva <b>Consenti da questa fonte</b> → torna indietro → <b>Installa</b>.</li>
+            <li><b>Aggiornamenti</b>: a ogni modifica compare una versione nuova nella stessa pagina. Installala sopra quella vecchia: la libreria e le foto restano.</li>
+            <li><b>La prima volta</b>: la libreria del sito e quella dell'app sono separate. Per portarla nell'app, nel sito tocca <b>Salva backup</b> (scheda Copertine), poi nell'app tocca <b>Ripristina backup</b> e scegli quel file.</li>
+          </ul>
+          <h3>Cosa cambia nell'app</h3>
+          <ul>
+            <li><b>Aggiungere fanfic da AO3</b>: sulla pagina di una fanfic o di una serie, in qualsiasi browser, tocca <b>Condividi</b> → <b>AO3 Covers</b>. L'app legge da AO3 tutti i dati e la mette in libreria, senza segnalibro. Le fanfic visibili solo a chi ha fatto l'accesso ad AO3 non si possono leggere: per quelle resta il link, oppure scaricale e aprile nell'app.</li>
+            <li><b>Aggiungi con link</b> e <b>Incolla da AO3</b> prendono anche loro tutti i dati da AO3.</li>
+            <li><b>Controlla aggiornamenti su AO3</b> (nei tre puntini della Libreria) guarda su AO3 le fanfic non complete e segna “capitoli nuovi” quelle aggiornate. Completa anche le fanfic salvate solo come link. Va piano apposta, per non disturbare AO3.</li>
+            <li><b>EPUB pronto</b>: viene salvato in <b>Documenti › AO3 Covers</b> e si apre il menu Condividi: scegli <b>Readest</b>. Anche backup e foglio di calcolo finiscono in quella cartella.</li>
+            <li><b>File da altre app</b>: un HTML o un EPUB si possono mandare all'app con <b>Condividi</b> o <b>Apri con</b> → <b>AO3 Covers</b>. Una foto condivisa mentre scegli la foto di una copertina diventa la foto della copertina.</li>
+          </ul>
+        </details>
         <div class="row" style="margin-top:16px"><button class="main" data-guide-go="covers">Inizia: fai una copertina</button><button data-guide-go="lib">Apri la libreria</button></div>
       </div>
 
@@ -790,6 +811,25 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
             <li><b>Bookmark</b>: make a bookmark in the bookmarks bar and paste the code as its address. On AO3, one click is enough.</li>
           </ul>
           <p class="note"><b>If something doesn't work in your browser</b>, two methods work everywhere. The first is downloading the fic from AO3 (<b>Download → HTML</b>) and opening it in the app: it gets all the details. The second is <b>Add by link</b>, which saves the link right away; you add the details later.</p>
+        </details>
+
+        <details><summary>11 · The Android app (APK)</summary>
+          <p>On Android you can install AO3 Covers as a real app. It has everything the website has, always works offline and can also read AO3 by itself. On iPhone, keep using the website.</p>
+          <h3>Installing and updating it</h3>
+          <ul>
+            <li>On your phone open the project's <b>Releases</b> page on GitHub (you need to be logged in to your GitHub account) and tap the <b>AO3-Covers-….apk</b> file of the latest version.</li>
+            <li>Open it to install it. The first time, Android asks you to allow installs from that app (Chrome or Firefox): tap <b>Settings</b> → turn on <b>Allow from this source</b> → go back → <b>Install</b>.</li>
+            <li><b>Updates</b>: every change adds a new version on the same page. Install it over the old one: your library and photos stay.</li>
+            <li><b>The first time</b>: the website's library and the app's are separate. To bring it into the app, tap <b>Save backup</b> on the website (Covers tab), then tap <b>Restore backup</b> in the app and pick that file.</li>
+          </ul>
+          <h3>What's different in the app</h3>
+          <ul>
+            <li><b>Adding fics from AO3</b>: on a fic's or series' page, in any browser, tap <b>Share</b> → <b>AO3 Covers</b>. The app reads all the details from AO3 and adds it to your library, no bookmark needed. Fics visible only to people logged in to AO3 can't be read: for those the link is saved, or download them and open them in the app.</li>
+            <li><b>Add by link</b> and <b>Paste from AO3</b> also get all the details from AO3.</li>
+            <li><b>Check AO3 for updates</b> (in the Library's three dots) looks up your incomplete fics on AO3 and marks the updated ones “new chapters”. It also fills in fics saved as a link only. It goes slowly on purpose, so it doesn't bother AO3.</li>
+            <li><b>EPUB ready</b>: it's saved in <b>Documents › AO3 Covers</b> and the Share menu opens: choose <b>Readest</b>. Backups and spreadsheets go in that folder too.</li>
+            <li><b>Files from other apps</b>: send an HTML or EPUB to the app with <b>Share</b> or <b>Open with</b> → <b>AO3 Covers</b>. A photo shared while you're choosing a cover's photo becomes the cover photo.</li>
+          </ul>
         </details>
         <div class="row" style="margin-top:16px"><button class="main" data-guide-go="covers">Start: make a cover</button><button data-guide-go="lib">Open the library</button></div>
       </div>

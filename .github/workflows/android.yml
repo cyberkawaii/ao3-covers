@@ -1,0 +1,59 @@
+# Costruisce l'APK di AO3 Covers a ogni modifica e lo mette nella pagina "Releases",
+# da dove si scarica e si installa direttamente dal telefono.
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'android/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Capacitor
+        run: npm ci
+
+      - name: Copy the app into the Android project
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Signing key (from the repository secrets)
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/ao3covers.keystore"
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/ao3covers.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: 1.0.${{ github.run_number }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "AO3-Covers-$V.apk"
+          gh release create "v$V" "AO3-Covers-$V.apk" --title "AO3 Covers $V" \
+            --notes "Tap AO3-Covers-$V.apk below to download it, then open it to install (it installs over the old one and keeps your library)."

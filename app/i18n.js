@@ -143,6 +143,23 @@ const IT = {
   'Read a preview of the fic': 'Leggi un’anteprima della fanfic', 'Show more': 'Mostra altro', 'Chapter': 'Capitolo',
   'Summary:': 'Trama:', 'Relationships:': 'Relazioni:', 'Characters:': 'Personaggi:', 'Tags:': 'Tag:',
   'No text to preview in this file.': 'In questo file non c’è testo da mostrare.',
+  // app Android
+  'It\'s saved in <b>Documents › AO3 Covers</b>. In the menu that opens choose <b>Readest</b> (or tap <b>Download again</b> to open the menu again).':
+    'È salvato in <b>Documenti › AO3 Covers</b>. Nel menu che si apre scegli <b>Readest</b> (oppure tocca <b>Scarica di nuovo</b> per riaprire il menu).',
+  'Check AO3 for updates': 'Controlla aggiornamenti su AO3', 'New chapters of the fics that aren\'t complete': 'Capitoli nuovi delle fanfic non complete',
+  'Only the link is saved: this fic is visible only to people logged in to AO3. Download it from AO3 and open it in the app to get the details.':
+    'Per ora c’è solo il link: questa fanfic su AO3 è visibile solo a chi ha fatto l’accesso. Scaricala da AO3 e aprila nell’app per avere tutti i dati.',
+  'Only the link is saved: I couldn\'t reach AO3 (are you offline?). Share the link again later to get the details.':
+    'Per ora c’è solo il link: non riesco a raggiungere AO3 (sei offline?). Condividi di nuovo il link più tardi per avere tutti i dati.',
+  'Reading the fic from AO3…': 'Leggo la fanfic da AO3…', 'All your fics are complete: nothing to check.': 'Le tue fanfic sono tutte complete: niente da controllare.',
+  'Checking AO3… {n} of {total}': 'Controllo AO3… {n} di {total}',
+  '{n} fics have new chapters: they are marked “new chapters”.': 'Ci sono capitoli nuovi in {n} fanfic: le trovi segnate “capitoli nuovi”.',
+  'No new chapters.': 'Nessun capitolo nuovo.',
+  '{n} couldn\'t be checked (deleted, hidden or only for logged-in users).': '{n} non si sono potute controllare (eliminate, nascoste o solo per chi ha fatto l’accesso).',
+  'To use a shared photo, first open a fic and start making its cover, then share the photo again.':
+    'Per usare una foto condivisa, apri prima una fanfic e inizia a farne la copertina, poi condividi di nuovo la foto.',
+  'Backup saved in Documents › AO3 Covers.': 'Backup salvato in Documenti › AO3 Covers.', 'Couldn\'t save the file.': 'Impossibile salvare il file.',
+  'Couldn\'t save the spreadsheet.': 'Impossibile salvare il foglio di calcolo.',
   // ricerca foto e personalizzazioni della copertina
   'Same shoot': 'Stesso servizio', 'Show more photos': 'Mostra altre foto', 'Paste a photo': 'Incolla una foto',
   'Newest photos first. Use the buttons above to switch between photos from the same shoot, each member and the group. Scroll and tap the one you like.':
@@ -192,6 +209,7 @@ const IT = {
 // Testi con numeri o nomi dentro
 const PAT = [
   [/^Library \((\d+)\)$/, 'Libreria ($1)'],
+  [/^Spreadsheet saved in Documents › AO3 Covers \((\d+) rows\)\.$/, 'Foglio di calcolo salvato in Documenti › AO3 Covers ($1 righe).'],
   [/^(\d+) selected$/, m => m[1] === '1' ? '1 selezionata' : `${m[1]} selezionate`],
   [/^Done: (\d+) updated\.$/, m => m[1] === '1' ? 'Fatto: 1 aggiornata.' : `Fatto: ${m[1]} aggiornate.`],
   [/^Removed (\d+)\.$/, m => m[1] === '1' ? 'Tolta 1.' : `Tolte ${m[1]}.`],
