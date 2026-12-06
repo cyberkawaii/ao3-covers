@@ -522,10 +522,12 @@ export async function buildEpubFromHtml(works, bookMeta, coverBlob, opts) {
     const partName = works.length > 1 ? `Part ${w.meta.series?.index ?? wi + 1}: ${w.meta.title}` : '';
     files.push({ id: `${pre}info`, href: `${pre}info.xhtml`, body: infoXhtml(w, opts, partName || 'About this fic') });
     toc.push({ href: `${pre}info.xhtml`, title: partName || 'About this fic', level: 0 });
+    // nell'indice, un segno al primo capitolo che non hai ancora letto (solo le scritte dell'indice, non il testo)
+    const next = works.length === 1 && opts.readUpTo > 0 && opts.readUpTo < w.chapters.length ? opts.readUpTo : -1;
     w.chapters.forEach((c, ci) => {
       const href = `${pre}cap${pad(ci + 1)}.xhtml`;
       files.push({ id: `${pre}cap${ci + 1}`, href, body: `${xhtmlHead(c.title, lang, ['ao3.css'])}<div id="chapters">${c.html}</div></body></html>` });
-      toc.push({ href, title: c.title, level: works.length > 1 ? 1 : 0 });
+      toc.push({ href, title: ci === next ? `» Continue here: ${c.title}` : c.title, level: works.length > 1 ? 1 : 0 });
     });
     const notes = [opts.notesAtEnd && w.notesHtml ? `<h2>Author's opening notes</h2><blockquote class="userstuff">${w.notesHtml}</blockquote>` : '',
       w.endnotes ? `<h2>End notes</h2><blockquote class="userstuff">${w.endnotes}</blockquote>` : ''].join('');

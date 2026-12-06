@@ -244,7 +244,7 @@ const wordsShort = n => n >= 1000 ? (n / 1000).toLocaleString('en-US', { maximum
 
 // Piccoli segni: rating, WIP, parole
 function badgeList(m, o) {
-  return [o.badgeRating && m.ratingShort, o.badgeWip && !m.complete && 'WIP', o.badgeWords && m.words && wordsShort(m.words)].filter(Boolean);
+  return [o.badgeShip && m.shipName, o.badgeRating && m.ratingShort, o.badgeWip && !m.complete && 'WIP', o.badgeWords && m.words && wordsShort(m.words)].filter(Boolean);
 }
 function badges(ctx, m, o, right, top, dark = true) {
   let y = top;

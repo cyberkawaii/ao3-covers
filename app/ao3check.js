@@ -2,21 +2,23 @@
 // Fanfic: capitoli nuovi, dati aggiornati, eliminate o nascoste. Serie: fanfic nuove. Si può fermare.
 // I dati della libreria arrivano da library.js: lib() = l'elenco attuale, save e importAo3 per salvare.
 import { t, tr } from './i18n.js';
-import { workChapters, seriesData } from './ao3read.js';
+import { workChapters, seriesData, listPage } from './ao3read.js';
 
 const $ = id => document.getElementById(id);
 const PACE = 4000;          // una pagina ogni 4 secondi: AO3 non si accorge nemmeno di noi
 let checking = null;
 // pausa che finisce prima se tocchi "Ferma"
 const sleep = async ms => { for (let t0 = Date.now(); Date.now() - t0 < ms && !checking?.stop;) await new Promise(r => setTimeout(r, 300)); };
-export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone }) {
+export const isChecking = () => !!checking;
+// only: un elenco di numeri di fanfic da controllare (le altre no, e niente serie)
+export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, only = null }) {
   if (checking) return;
   const st = $('libImportStatus'), stop = $('libCheckStop');
   // Prima le serie: la pagina di una serie dice già come stanno tutte le sue fanfic, che così non si
   // chiedono una per una ad AO3. Poi le fanfic non complete e quelle salvate solo come link, poi le altre
   // (solo per sapere se ci sono ancora).
-  const works = lib().filter(e => e.kind !== 'series' && e.workId);
-  const series = lib().filter(e => e.kind === 'series' && seriesNum(e.url));
+  const works = lib().filter(e => e.kind !== 'series' && e.workId && (!only || only.includes(e.workId)));
+  const series = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url));
   const todo = [
     ...series.map(e => ({ e, kind: 's' })),
     ...works.filter(e => e.complete === false || e.stub).map(e => ({ e, kind: 'w' })),
@@ -93,7 +95,41 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone }) 
     if (res.fails) parts.push(t('{n} couldn\'t be checked: try again later.', { n: res.fails }));
     st.textContent = (stopped ? tr('Check stopped.') + ' ' : '') + parts.join(' ');
   }
-  onDone(res);
+  await onDone(res, halted);
 }
 // "Ferma il controllo"
 export const stopCheck = () => { if (checking) checking.stop = true; };
+
+// Le tue liste di AO3, pagina per pagina, con il tuo accesso (segnalibri, da leggere, cronologia, abbonamenti).
+// onPage(d) riceve ogni pagina come { k: 'l', from, works, links } e la mette in libreria.
+export async function importPages(kind, onPage, maxPages = 150) {
+  if (checking) return;
+  const st = $('libImportStatus'), stop = $('libCheckStop');
+  checking = { stop: false };
+  stop.textContent = 'Stop the import'; stop.hidden = false;
+  let pages = 0, slowDowns = 0;
+  try {
+    for (let n = 1; n <= maxPages && !checking.stop; n++) {
+      st.textContent = t('Importing from AO3… page {n}. Keep the app open.', { n });
+      let d;
+      try { d = await listPage(kind, n); }
+      catch (err) {
+        const m = String(err.message || '');
+        if (/slow down|HTTP 429/i.test(m) && ++slowDowns <= 2) {
+          st.textContent = tr('AO3 asked to slow down: I\'ll wait a minute and a half, then go on.');
+          await sleep(90000); n--; continue;
+        }
+        st.textContent = m === 'login' ? tr('AO3 logged you out: log in again from the Library tools (the three dots).')
+          : tr('AO3 isn\'t answering normally right now: I stopped. Try again later.');
+        return;
+      }
+      await onPage(d);
+      pages = n; slowDowns = 0;
+      if (!d.more) break;
+      await sleep(PACE);
+    }
+    st.textContent = (checking.stop ? tr('Import stopped.') + ' ' : '') + t('{n} pages read from AO3.', { n: pages });
+  } finally {
+    checking = null; stop.hidden = true; stop.textContent = 'Stop the check';
+  }
+}

@@ -24,7 +24,12 @@ if(d){}else if(/archiveofourown/.test(L.hostname)&&w){
   var works=P.blurbs().map(function(li,i){return P.blurb(li,name,'https://archiveofourown.org/series/'+se[1],i+1);}).filter(Boolean);
   if(!works.length){alert('AO3 Covers: I can\'t see the fics in this series.');return;}
   d={k:'s',name:name,url:'https://archiveofourown.org/series/'+se[1],works:works};
-}else{alert('AO3 Covers: open a fic or a series on archiveofourown.org first, then tap this bookmark.');return;}
+}else if(/archiveofourown/.test(L.hostname)){
+  var lp=P.listPage();
+  var from=/\/bookmarks/.test(L.pathname)?'bookmarks':/\/readings/.test(L.pathname)?(/to-read/.test(L.search)?'later':'history'):/\/subscriptions/.test(L.pathname)?'subscriptions':'';
+  if(lp.works.length||lp.links.length){d={k:'l',from:from,works:lp.works,links:lp.links};}
+}
+if(!d){alert('AO3 Covers: open a fic, a series or a list of fics on archiveofourown.org first, then tap this bookmark.');return;}
 var txt='AO3COVERS:'+JSON.stringify(d);
 var go=APP+'\x23add='+encodeURIComponent(JSON.stringify(d));
 var old=D.getElementById('ao3c-panel');if(old)old.remove();
@@ -36,7 +41,7 @@ P.innerHTML='<b style="display:block;margin-bottom:4px">AO3 Covers</b><div id="a
   +'<button id="ao3c-open" style="'+bs+'background:\x23342c3d;color:\x23f0eaf5">Open AO3 Covers in this browser</button>'
   +'<button id="ao3c-x" style="'+bs+'background:none;color:\x23cbbfe0;min-height:36px">Close</button>';
 D.body.appendChild(P);
-D.getElementById('ao3c-t').textContent=d.k==='w'?d.title:'Series: '+d.name+' ('+d.works.length+' fics)';
+D.getElementById('ao3c-t').textContent=d.k==='w'?d.title:d.k==='s'?'Series: '+d.name+' ('+d.works.length+' fics)':(d.works.length+d.links.length)+' fics on this page';
 var msg=D.getElementById('ao3c-msg');
 var copied=function(){msg.textContent='Copied! Now open AO3 Covers and tap "Paste from AO3" in the Library.';};
 var copy=function(){
@@ -59,7 +64,8 @@ D.getElementById('ao3c-x').onclick=function(){P.remove();};
 const IT = [
   ["I can\\'t see the fic\\'s details. If AO3 shows a warning, tap \"Proceed\" first, then try again.", 'non vedo i dati della fanfic. Se AO3 mostra un avviso, tocca prima “Proceed” e riprova.'],
   ["I can\\'t see the fics in this series.", 'non vedo le fanfic di questa serie.'],
-  ['open a fic or a series on archiveofourown.org first, then tap this bookmark.', 'apri prima una fanfic o una serie su archiveofourown.org, poi tocca questo segnalibro.'],
+  ['open a fic, a series or a list of fics on archiveofourown.org first, then tap this bookmark.', 'apri prima una fanfic, una serie o un elenco di fanfic su archiveofourown.org, poi tocca questo segnalibro.'],
+  ["' fics on this page'", "' fanfic in questa pagina'"],
   ['>Copy for the app<', '>Copia per l’app<'],
   ['>Open AO3 Covers in this browser<', '>Apri AO3 Covers in questo browser<'],
   ['>Close<', '>Chiudi<'],

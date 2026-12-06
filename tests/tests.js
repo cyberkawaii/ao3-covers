@@ -206,6 +206,7 @@ await test('Pagina di una serie: tutte le fanfic, con la parte giusta', async ()
 await test('Fanfic eliminata (404) e fanfic solo per chi ha l\'accesso', async () => {
   __ao3[Wk('999999202') + '?view_adult=true'] = { status: 404, data: '' };
   __ao3[Wk('999999203') + '?view_adult=true'] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><form id="loginform"></form><p>This work is only available to registered users of the Archive.</p></div></body></html>' };
+  __ao3auth[Wk('999999203') + '?view_adult=true'] = __ao3[Wk('999999203') + '?view_adult=true'];   // anche con l'accesso AO3 non la mostra
   const err = async p => { try { await p; return 'nessun errore'; } catch (e) { return e.message; } };
   same([await err(A.workChapters('999999202')), await err(A.workChapters('999999203')), await err(A.readAo3(Wk('999999203')))], ['HTTP 404', 'login', 'login'], 'errori');
 });
@@ -263,6 +264,87 @@ await test('Statistiche: numeri, grafici e tocco su una ship', async () => {
   same(tapped, 'A/B', 'ship toccata');
 });
 
+group('Da AO3: scaricare, accesso, elenchi (pagine inventate)');
+const withDownload = (html, id, title) => html.replace('<dl class="work meta group">',
+  `<ul class="work navigation actions"><li class="download"><a href="#">Download</a><ul class="expandable secondary"><li><a href="/downloads/${id}/${title}.epub?updated_at=1">EPUB</a></li><li><a href="/downloads/${id}/${title}.html?updated_at=1">HTML</a></li></ul></li></ul><dl class="work meta group">`);
+await test('Scarica una fanfic da AO3: il file HTML giusto, da cui si fa l\'EPUB', async () => {
+  const dl = 'https://archiveofourown.org/downloads/999999701/Mock_Download.html?updated_at=1';
+  __ao3[Wk('999999701') + '?view_adult=true'] = { status: 200, data: withDownload(workPage({ id: '999999701', title: 'Mock Download', ch: '2/2' }), '999999701', 'Mock_Download') };
+  __ao3[dl] = { status: 200, data: aoHtml({ title: 'Mock Download', id: '999999701' }) };
+  const { meta, file } = await A.downloadWork('999999701');
+  same([meta.title, file.name], ['Mock Download', 'Mock_Download.html'], 'file scaricato');
+  const b = await E.readBook(file);
+  same([b.meta.title, b.chapters.length], ['Mock Download', 2], 'letto come HTML di AO3');
+});
+await test('Fanfic solo per utenti registrati: si legge con l\'accesso, e solo lei', async () => {
+  const url = Wk('999999702') + '?view_adult=true';
+  __ao3[url] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><form id="loginform"></form><p>This work is only available to registered users of the Archive.</p></div></body></html>' };
+  __ao3auth[url] = { status: 200, data: workPage({ id: '999999702', title: 'Locked Work', ch: '5/9' }) };
+  __authReqs.length = 0;
+  const d = await A.workChapters('999999702');
+  same([d.title, d.chaptersDone, __authReqs], ['Locked Work', 5, [url]], 'letta con l\'accesso');
+  __authReqs.length = 0;
+  await A.workChapters('999999201');
+  same(__authReqs, [], 'una fanfic normale non usa l\'accesso');
+});
+const bookmarksPage = (items, next) => `<html><body><div id="header"></div><div id="main"><ol class="bookmark index group">${items}</ol>${next ? '<ol class="pagination"><li class="next"><a href="?page=2">Next</a></li></ol>' : ''}</div></body></html>`;
+const bmWork = (id, title) => blurb(id, '1/1', title, 1).replace('class="work blurb group"', 'class="bookmark blurb group"');
+const bmSeries = id => `<li class="bookmark blurb group"><div class="header"><h4 class="heading"><a href="/series/${id}">Some Series</a> by <a rel="author" href="/users/t">T</a></h4></div></li>`;
+await test('Importa da AO3: i segnalibri, pagina per pagina, in una lista', async () => {
+  const base = 'https://archiveofourown.org/users/TestUser/bookmarks?page=';
+  __ao3auth[base + '1'] = { status: 200, data: bookmarksPage(bmWork('999999801', 'Book One') + bmSeries('999999901'), true) };
+  __ao3auth[base + '2'] = { status: 200, data: bookmarksPage(bmWork('999999802', 'Book Two'), false) };
+  const pages = [];
+  await CK.importPages('bookmarks', async d => { pages.push(d); await L.importAo3(d); });
+  same(pages.map(p => [p.works.map(w => w.title), p.links]), [[['Book One'], ['https://archiveofourown.org/series/999999901']], [['Book Two'], []]], 'pagine lette');
+  const e1 = await S.get('kv', 'lib:w999999801'), s1 = await S.get('kv', 'lib:s:999999901');
+  same([e1.title, e1.lists, !!s1?.stub, s1?.lists], ['Book One', ['Segnalibri AO3'], true, ['Segnalibri AO3']], 'in libreria e nella lista');
+});
+await test('Elenchi "da leggere" e abbonamenti', async () => {
+  __ao3auth['https://archiveofourown.org/users/TestUser/readings?show=to-read&page=1'] = { status: 200, data: bookmarksPage(blurb('999999803', '2/?', 'Later One', 1).replace('class="work blurb group"', 'class="reading work blurb group"'), false) };
+  __ao3auth['https://archiveofourown.org/users/TestUser/subscriptions?page=1'] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><dl class="subscription index group"><dt><a href="/works/999999811">Sub Work</a> by <a href="/users/x">x</a></dt><dd>…</dd><dt><a href="/series/999999911">Sub Series</a></dt><dd>…</dd></dl></div></body></html>' };
+  const later = await A.listPage('later', 1), subs = await A.listPage('subscriptions', 1);
+  same([later.works.map(w => [w.title, w.complete]), later.more], [[['Later One', false]], false], 'da leggere');
+  same([subs.works.length, subs.links], [0, ['https://archiveofourown.org/works/999999811', 'https://archiveofourown.org/series/999999911']], 'abbonamenti');
+});
+await test('Segnalibro su una pagina di elenco: prende tutte le fanfic della pagina', async () => {
+  const code = B.bookmarkletCode('https://example.test/app/', 'it');
+  const doc = new DOMParser().parseFromString(bookmarksPage(bmWork('999999801', 'Book One') + bmSeries('999999901'), true), 'text/html');
+  const loc = { pathname: '/users/TestUser/bookmarks', search: '', hostname: 'archiveofourown.org', href: '' };
+  new Function('document', 'location', 'alert', code.replace(/^javascript:/, ''))(doc, loc, m => { throw new Error('avviso: ' + m); });
+  same(doc.getElementById('ao3c-t').textContent, '2 fanfic in questa pagina', 'riquadro');
+  doc.getElementById('ao3c-open').onclick();
+  const d = JSON.parse(decodeURIComponent(loc.href.split('#add=')[1]));
+  same([d.k, d.from, d.works.map(w => w.title), d.links], ['l', 'bookmarks', ['Book One'], ['https://archiveofourown.org/series/999999901']], 'dati per l\'app');
+});
+
+group('Libreria: filtri, scelta a caso, statistiche nel tempo');
+await test('Filtri: lunghezza, solo complete, rating, in coda non iniziate', async () => {
+  const f = { len: 'short', complete: true, ratings: ['T'], notStarted: false };
+  check(L.passesFilters({ words: 5000, complete: true, ratingShort: 'T' }, f), 'corta, completa, T');
+  check(!L.passesFilters({ words: 20000, complete: true, ratingShort: 'T' }, f), 'troppo lunga');
+  check(!L.passesFilters({ words: 5000, complete: false, ratingShort: 'T' }, f), 'non completa');
+  check(!L.passesFilters({ words: 5000, complete: true, ratingShort: 'E' }, f), 'rating diverso');
+  const ns = { len: '', complete: false, ratings: [], notStarted: true };
+  check(L.passesFilters({ queue: 1, chapter: 0, status: 'For Later' }, ns) && !L.passesFilters({ queue: 1, chapter: 3, status: 'Reading' }, ns), 'in coda non iniziate');
+});
+await test('Scelta a caso con le preferenze: tempo, solo complete, ship', async () => {
+  const r = { time: 'evening', complete: true, ship: 'A/B' };
+  check(L.fitsRandom({ words: 30000, complete: true, relationships: ['A/B'] }, r), 'va bene');
+  check(!L.fitsRandom({ words: 50000, complete: true, relationships: ['A/B'] }, r), 'troppo lunga per una serata');
+  check(!L.fitsRandom({ words: 30000, complete: false, relationships: ['A/B'] }, r), 'non completa');
+  check(!L.fitsRandom({ words: 30000, complete: true, relationships: ['C/D'] }, r), 'altra ship');
+});
+await test('Statistiche nel tempo: giorni di fila e giorni per finire', async () => {
+  const day = n => new Date(Date.now() - n * 86400000).toLocaleDateString('sv');
+  const lib = [{ id: 'w1', title: 'A', status: 'Completed', words: 12000, authors: ['Writer'], startedAt: Date.now() - 3 * 86400000, finishedAt: Date.now(), added: Date.now() }];
+  const box = document.createElement('div');
+  ST.drawStats(box, lib, { inBook: () => false, onTag: () => {}, readDays: [day(2), day(1), day(0)] });
+  check([...box.querySelectorAll('h3')].some(x => x.textContent === 'Reading over time'), 'sezione mancante');
+  const nums = [...[...box.querySelectorAll('.nums')].pop().querySelectorAll('b')].map(b => b.textContent);
+  same([nums[0], nums[2]], ['3', '3'], 'giorni di fila, giorni per finire');
+});
+
 group('Copertine');
 const photo = async () => {
   const c = document.createElement('canvas'); c.width = 600; c.height = 900;
@@ -293,6 +375,24 @@ await test('Anteprima e-ink: solo 4 toni di grigio', async () => {
   const d = dst.getContext('2d').getImageData(0, 0, dst.width, dst.height).data, tones = new Set();
   for (let i = 0; i < d.length; i += 4) tones.add(d[i]);
   check([...tones].every(v => [0, 85, 170, 255].includes(v)), 'toni trovati: ' + [...tones].slice(0, 10).join(', '));
+});
+
+await test('Nome della ship sulla copertina (se l\'opzione è attiva)', async () => {
+  const ph = await photo(), meta = { title: 'Title', authors: ['A'], shipName: 'Minsung', ratingShort: 'T', complete: true };
+  for (const t of C.TEMPLATES) C.render(document.createElement('canvas'), t, meta, ph, { badgeShip: true, badgeRating: true }, {});
+  const on = C.render(document.createElement('canvas'), C.TEMPLATES[0], meta, ph, { badgeShip: true }, {}).toDataURL();
+  const off = C.render(document.createElement('canvas'), C.TEMPLATES[0], meta, ph, { badgeShip: false }, {}).toDataURL();
+  check(on !== off, 'la scritta non compare');
+});
+await test('Indice dell\'EPUB: segno al primo capitolo non letto, testo invariato', async () => {
+  const b = await E.readBook(htmlFile());
+  const blob = await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false, readUpTo: 1 });
+  const bk = await E.readEpub(new File([blob], 'x.epub'));
+  const nav = await bk.zip.text('OEBPS/nav.xhtml');
+  check(nav.includes('» Continue here: Two') && !nav.includes('Continue here: One'), 'indice: ' + nav.slice(0, 400));
+  check(!(await bk.zip.text('OEBPS/cap02.xhtml')).includes('Continue here'), 'il testo del capitolo è cambiato');
+  const plain = await E.readEpub(new File([await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false })], 'y.epub'));
+  check(!(await plain.zip.text('OEBPS/nav.xhtml')).includes('Continue here'), 'segno anche senza capitolo letto');
 });
 
 group('Foto');

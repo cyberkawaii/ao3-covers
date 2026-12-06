@@ -12,7 +12,7 @@ export function top(arrs, n) {
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const el = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
-export function drawStats(box, lib, { inBook, onTag }) {
+export function drawStats(box, lib, { inBook, onTag, readDays = [] }) {
   box.innerHTML = '';
   // le fanfic dentro un libro-serie contano una volta sola (come voce della serie)
   const all = lib.filter(e => !inBook(e));
@@ -59,10 +59,10 @@ export function drawStats(box, lib, { inBook, onTag }) {
   bars('Fandoms', top(all.map(e => e.fandoms || []), 5));
 
   // colonne: rating e fanfic aggiunte negli ultimi 12 mesi
-  const columns = (title, data) => {
+  const columns = (title, data, fmt = String) => {
     const max = Math.max(1, ...data.map(d => d[1]));
     box.append(h('h3', {}, title),
-      h('div', { class: 'cols' }, data.map(([, n]) => h('div', {}, h('b', {}, n ? String(n) : ''), h('i', { style: `height:${n / max * 100}%` })))),
+      h('div', { class: 'cols' }, data.map(([, n]) => h('div', {}, h('b', {}, n ? fmt(n) : ''), h('i', { style: `height:${n / max * 100}%` })))),
       h('div', { class: 'colLab' }, data.map(([l]) => h('span', {}, l))));
   };
   const ratings = RATINGS.map(ratingShort).map(r => [r, all.filter(e => e.ratingShort === r).length]);
@@ -74,6 +74,38 @@ export function drawStats(box, lib, { inBook, onTag }) {
     months.push([d.toLocaleString(loc, { month: 'narrow' }), n]);
   }
   columns('Added in the last 12 months', months);
+
+  // la lettura nel tempo: si conta da quando c'è questa funzione (date di inizio e fine, giorni di lettura)
+  const finished = lib.filter(e => e.kind !== 'series' && e.finishedAt);
+  const days = [...new Set(readDays)].sort();
+  if (finished.length || days.length) {
+    const wordsByMonth = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const n = finished.filter(e => { const a = new Date(e.finishedAt); return a.getFullYear() === d.getFullYear() && a.getMonth() === d.getMonth(); })
+        .reduce((s, e) => s + (e.words || 0), 0);
+      wordsByMonth.push([d.toLocaleString(loc, { month: 'narrow' }), n]);
+    }
+    const iso = d => d.toLocaleDateString('sv');
+    let streak = 0;
+    for (let d = new Date(); ; d.setDate(d.getDate() - 1)) {
+      if (days.includes(iso(d))) streak++;
+      else if (streak || iso(d) !== iso(new Date())) break;   // oggi può ancora mancare
+    }
+    const monthKey = iso(now).slice(0, 7);
+    const spans = lib.filter(e => e.startedAt && e.finishedAt && e.finishedAt >= e.startedAt).map(e => (e.finishedAt - e.startedAt) / 86400000).sort((a, b) => a - b);
+    const median = spans.length ? spans[Math.floor(spans.length / 2)] : null;
+    box.append(h('h3', {}, 'Reading over time'),
+      h('div', { class: 'nums' }, [
+        ['Days in a row', String(streak)],
+        ['Reading days this month', String(days.filter(d => d.startsWith(monthKey)).length)],
+        ['Days to finish a fic (typical)', median == null ? '–' : median < 1 ? '<1' : String(Math.round(median))]
+      ].map(([k, v]) => h('div', {}, h('b', {}, v), h('small', {}, k)))));
+    if (finished.length) columns('Words read, month by month', wordsByMonth, compact);
+    const authors = top(finished.map(e => e.authors || []), 5);
+    if (authors.length) box.append(h('h3', {}, 'Authors you finished most'), h('div', { class: 'tagwrap', translate: 'no' }, authors.map(([a, n]) => h('span', { class: 'tag soft' }, `${a} · ${n}`))));
+    box.append(h('p', { class: 'note' }, 'These count from when this was added to the app: when you mark a fic Reading or Completed, or move the chapter you read up to.'));
+  }
 
   const tags = top(all.map(e => e.freeform || []), 14);
   if (tags.length) box.append(h('h3', {}, 'Tags you read most'), h('div', { class: 'tagwrap' },

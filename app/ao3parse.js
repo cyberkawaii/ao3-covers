@@ -63,8 +63,29 @@ export function ao3Parse(D) {
     if (!d.authors.length) { d.authors = [T(O('h3.byline'))].filter(Boolean); }
     return CX(d);
   };
+  /* il link per scaricare la fanfic in HTML (dalla pagina della fanfic) */
+  var downloadUrl = function () {
+    var a = Q('li.download a[href*="/downloads/"]').filter(function (x) { return /\.html(\?|$)/.test(x.getAttribute('href')); })[0];
+    return a ? AB(a.getAttribute('href')) : '';
+  };
+  /* una pagina con un elenco di fanfic (segnalibri, da leggere, cronologia, abbonamenti, ricerche):
+     le fanfic con i loro dati, e i link di quelle (o delle serie) che compaiono senza dati */
+  var listPage = function () {
+    var works = [], links = [], seen = {};
+    Q('li.work.blurb, li.bookmark.blurb').forEach(function (li) {
+      var b = blurb(li);
+      if (b && !seen[b.workId]) { seen[b.workId] = 1; works.push(b); return; }
+      var s = O('h4.heading a[href*="/series/"]', li);
+      if (s) { links.push(AB(s.getAttribute('href'))); }
+    });
+    Q('dl.subscription dt').forEach(function (dt) {
+      var a = O('a[href*="/works/"], a[href*="/series/"]', dt);
+      if (a) { links.push(AB(a.getAttribute('href'))); }
+    });
+    return { works: works, links: links };
+  };
   return {
-    blurb: blurb, work: work,
+    blurb: blurb, work: work, downloadUrl: downloadUrl, listPage: listPage,
     has: function (s) { return !!O(s); },
     text: function (s) { return T(O(s)); },
     blurbs: function () { return Q('li.work.blurb'); },

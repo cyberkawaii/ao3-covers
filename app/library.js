@@ -3,9 +3,9 @@
 import * as store from './store.js';
 import { readBook, isEpubFile, libraryInfo, absAo3, RATINGS, ratingShort, MOST_EXPLICIT_FIRST } from './epub.js';
 import { t, tr } from './i18n.js';
-import { isNative, saveOrDownload, readClipboard, writeClipboard, shareText } from './native.js';
+import { isNative, saveOrDownload, readClipboard, writeClipboard, shareText, ao3Account, ao3Login, ao3Logout } from './native.js';
 import { ao3Link, readAo3 } from './ao3read.js';
-import { checkUpdates, stopCheck } from './ao3check.js';
+import { checkUpdates, stopCheck, isChecking as checking, importPages } from './ao3check.js';
 import { h } from './dom.js';
 import { drawStats, top } from './stats.js';
 
@@ -21,7 +21,12 @@ const TAG_FIELDS = TAG_GROUPS.map(g => g[0]);
 
 let lib = [];            // tutte le fanfic salvate
 let lists = [];          // categorie create dall'utente
-const ui = { status: 'All', tags: [], q: '', sort: 'added', open: null, stats: false, hide: [], random: null, sel: null, selPanel: '', selMsg: '' };
+// filtri della libreria (lunghezza, solo complete, rating, in coda ma non iniziate) e preferenze della scelta a caso
+const FILTERS0 = { len: '', complete: false, ratings: [], notStarted: false };
+const RANDOM0 = { time: '', complete: false, ship: '' };
+const ui = { status: 'All', tags: [], q: '', sort: 'added', open: null, stats: false, hide: [], random: null, sel: null, selPanel: '', selMsg: '', f: { ...FILTERS0 }, rnd: { ...RANDOM0 } };
+let readDays = [];       // giorni in cui hai letto (per le statistiche): ['2026-12-06', …]
+let lastCheck = 0;       // ultimo controllo degli aggiornamenti su AO3
 
 /* ---------- dati ---------- */
 export const libId = (meta, fileName) => meta.workId ? 'w' + meta.workId : 'f:' + (fileName || meta.title);
@@ -53,7 +58,10 @@ export async function saveToLibrary(meta, fileName, extra = {}) {
     // dati che alcune pagine non hanno (es. la pagina di avviso di AO3): restano quelli di prima
     for (const f of ['published', 'summary', 'collections', 'categories', 'language']) if (isEmpty(info[f]) && !isEmpty(old[f])) info[f] = old[f];
     e = { ...old, ...info };
-    if (!old.stub && (meta.chaptersDone || 0) > (old.chaptersDone || 0)) e.newChapters = true;
+    if (!old.stub && (meta.chaptersDone || 0) > (old.chaptersDone || 0)) {
+      e.newChapters = true;
+      if (old.epub) e.epubStale = true;   // c'è un EPUB fatto con l'app: va aggiornato
+    }
   } else {
     e = { ...info, ...yourDefaults() };
     if (!lib.length) navigator.storage?.persist?.().catch(() => {});   // la libreria non va cancellata se manca spazio
@@ -152,7 +160,15 @@ async function save(e) {
   const i = lib.findIndex(x => x.id === e.id);
   if (i >= 0) lib[i] = e; else lib.push(e);
   idCache.arr = null;   // l'elenco rapido va rifatto
+  changed();
 }
+// Chi vuole sapere quando la libreria cambia (per esempio l'elenco delle fanfic da guardare ad app chiusa)
+let changeHook = null, changeTimer = null;
+export const onLibraryChange = fn => { changeHook = fn; };
+const changed = () => { if (!changeHook) return; clearTimeout(changeTimer); changeTimer = setTimeout(() => changeHook(lib), 2000); };
+// Le fanfic non complete da guardare ad app chiusa: [{ id, ch, title }]
+export const watchList = () => lib.filter(e => e.kind !== 'series' && e.workId && e.complete === false && !e.gone && !e.stub)
+  .map(e => ({ id: e.workId, ch: e.chaptersDone || 0, title: e.title }));
 // La libreria si legge dalla memoria una volta (all'avvio), non a ogni apertura della scheda: dopo, le
 // modifiche passano tutte da save(). Si rilegge dopo un ripristino del backup, e quando torni all'app
 // (in un'altra finestra del sito potresti aver cambiato qualcosa).
@@ -166,6 +182,10 @@ async function load() {
     lib = kv.filter(([k]) => typeof k === 'string' && k.startsWith(KEY)).map(([, v]) => v);
     lists = kv.find(([k]) => k === 'libLists')?.[1] || [];
     ui.hide = kv.find(([k]) => k === 'libHide')?.[1] || [];
+    ui.f = { ...FILTERS0, ...(kv.find(([k]) => k === 'libFilters')?.[1] || {}) };
+    ui.rnd = { ...RANDOM0, ...(kv.find(([k]) => k === 'libRandom')?.[1] || {}) };
+    readDays = kv.find(([k]) => k === 'readDays')?.[1] || [];
+    lastCheck = kv.find(([k]) => k === 'lastCheck')?.[1] || 0;
   } catch { lib = []; lists = []; }
   // Prima le liste erano uno stato: chi era in una lista ora ci resta, e torna "For Later" come stato
   for (const e of lib) if (lists.includes(e.status)) {
@@ -248,6 +268,7 @@ function matches(e, { anyStatus = false, noHide = false } = {}) {
     : ui.status !== 'All' && e.status !== ui.status)) return false;
   if (!anyStatus && hiddenPart(e)) return false;
   if (!noHide && isHidden(e)) return false;
+  if (!passesFilters(e)) return false;
   const tags = tagsOf(e);
   if (!ui.tags.every(t => tags.includes(t))) return false;
   if (ui.q) {
@@ -275,6 +296,41 @@ function currentRows() {
 }
 const viewName = () => ({ All: 'All my fics', WIP: 'Not complete', Queue: 'My queue' }[ui.status] || ui.status.replace(/^list:/, '')) + (ui.tags.length ? ` · ${ui.tags.join(', ')}` : '');
 
+/* ---------- filtri: lunghezza, solo complete, rating, in coda ma non iniziate ---------- */
+const LENGTHS = { short: [0, 10000], medium: [10000, 50000], long: [50000, 100000], vlong: [100000, Infinity] };
+export function passesFilters(e, f = ui.f) {
+  if (f.len) {
+    const [a, b] = LENGTHS[f.len] || [0, Infinity], w = e.words || 0;
+    if (e.stub || w < a || w >= b) return false;
+  }
+  if (f.complete && e.complete === false) return false;
+  if (f.ratings?.length && !f.ratings.includes(e.ratingShort)) return false;
+  if (f.notStarted && !(e.queue != null && !(e.chapter > 0) && ['For Later', 'On Hold'].includes(e.status))) return false;
+  return true;
+}
+const filterCount = () => (ui.f.len ? 1 : 0) + (ui.f.complete ? 1 : 0) + (ui.f.ratings.length ? 1 : 0) + (ui.f.notStarted ? 1 : 0);
+const saveFilters = () => store.put('kv', 'libFilters', ui.f).catch(() => {});
+function drawFilterSheet() {
+  const box = $('libFilterBox');
+  box.innerHTML = '';
+  const group = (label, items, isOn, onPick) => {
+    const row = h('div', { class: 'chips wrap' });
+    for (const [id, name] of items) row.append(h('button', { 'aria-pressed': String(isOn(id)), onclick: () => { onPick(id); saveFilters(); drawFilterSheet(); drawList(); } }, name));
+    box.append(h('div', { class: 'ctl' }, h('span', {}, label), row));
+  };
+  group('Length', [['', 'Any'], ['short', 'Short (under 10k words)'], ['medium', 'Medium (10k–50k)'], ['long', 'Long (50k–100k)'], ['vlong', 'Very long (over 100k)']],
+    id => ui.f.len === id, id => { ui.f.len = id; });
+  group('Rating', RATINGS.map(r => [ratingShort(r), r]), id => ui.f.ratings.includes(id),
+    id => { ui.f.ratings = ui.f.ratings.includes(id) ? ui.f.ratings.filter(x => x !== id) : [...ui.f.ratings, id]; });
+  group('Show only', [['complete', 'Complete fics'], ['notStarted', 'In the queue, not started yet']], id => !!ui.f[id], id => { ui.f[id] = !ui.f[id]; });
+  $('libFilterClear').disabled = !filterCount();
+}
+function drawFilterBtn() {
+  const n = filterCount(), b = $('libFilterBtn');
+  b.querySelector('span').textContent = n ? `Filters · ${n}` : 'Filters';
+  b.setAttribute('aria-pressed', String(!!n));
+}
+
 /* ---------- tag nascosti ---------- */
 function drawHidden() {
   const box = $('libHideChips');
@@ -301,16 +357,44 @@ async function addHide() {
   await saveHide(); drawList();
 }
 
-/* ---------- cosa leggo adesso? ---------- */
+/* ---------- cosa leggo adesso? (con le tue preferenze: tempo, solo complete, ship) ---------- */
+const randomBase = () => ['All', 'WIP'].includes(ui.status)
+  ? lib.filter(e => (e.status === 'For Later' || e.queue != null) && !e.stub && matches(e, { anyStatus: true }) && !inBook(e))
+  : currentRows();
+const TIMES = { short: 10000, evening: 40000 };
+export const fitsRandom = (e, r) => (!r.time || !TIMES[r.time] || (e.words || 0) <= TIMES[r.time])
+  && (!r.complete || e.complete !== false) && (!r.ship || (e.relationships || []).includes(r.ship));
 function randomPick() {
-  let pool = ['All', 'WIP'].includes(ui.status)
-    ? lib.filter(e => (e.status === 'For Later' || e.queue != null) && !e.stub && matches(e, { anyStatus: true }) && !inBook(e))
-    : currentRows();
-  if (!pool.length) { $('libImportStatus').textContent = 'Nothing to pick from: add some fics to For Later or to the queue (or change the filters).'; return; }
+  const base = randomBase();
+  if (!base.length) { closeSheets(); $('libImportStatus').textContent = 'Nothing to pick from: add some fics to For Later or to the queue (or change the filters).'; return; }
+  let pool = base.filter(e => fitsRandom(e, ui.rnd));
+  if (!pool.length) { $('libRandomNote').textContent = 'Nothing matches these choices: try others.'; return; }
+  closeSheets();
   if (pool.length > 1 && ui.open) pool = pool.filter(e => e.id !== ui.open);
   const e = pool[Math.floor(Math.random() * pool.length)];
   ui.random = { label: ['All', 'WIP'].includes(ui.status) ? 'For Later and your queue' : viewName() };
   openDetail(e.id, true);
+}
+function drawRandomSheet() {
+  const box = $('libRandomBox');
+  box.innerHTML = '';
+  $('libRandomNote').textContent = '';
+  const group = (label, items, isOn, onPick, own = false) => {
+    const row = h('div', { class: 'chips wrap' });
+    for (const [id, name] of items) {
+      const props = { 'aria-pressed': String(isOn(id)), onclick: () => { onPick(id); store.put('kv', 'libRandom', ui.rnd).catch(() => {}); drawRandomSheet(); } };
+      if (own && id) props.translate = 'no';   // i nomi delle ship non si traducono
+      row.append(h('button', props, name));
+    }
+    box.append(h('div', { class: 'ctl' }, h('span', {}, label), row));
+  };
+  group('How much time do you have?', [['short', 'A little (up to 10k words)'], ['evening', 'An evening (up to 40k)'], ['', 'Lots']], id => ui.rnd.time === id, id => { ui.rnd.time = id; });
+  group('Only', [['complete', 'Complete fics']], () => ui.rnd.complete, () => { ui.rnd.complete = !ui.rnd.complete; });
+  const ships = top(randomBase().map(e => e.relationships || []), 6).map(([s]) => [s, s]);
+  if (ui.rnd.ship && !ships.some(([s]) => s === ui.rnd.ship)) ships.push([ui.rnd.ship, ui.rnd.ship]);
+  if (ships.length) group('Ship', [['', 'Any'], ...ships], id => ui.rnd.ship === id, id => { ui.rnd.ship = id; }, true);
+  const n = randomBase().filter(e => fitsRandom(e, ui.rnd)).length;
+  $('libRandomGo').textContent = t('Pick one ({n} to choose from)', { n });
 }
 
 /* ---------- condividere una lista, esportare la libreria ---------- */
@@ -385,12 +469,15 @@ function drawList() {
   const rows = currentRows();
   $('libWipNote').hidden = ui.status !== 'WIP' || !rows.length;
   drawHidden();
+  drawFilterBtn();
+  drawHints();
 
   const ul = $('libList');
   ul.innerHTML = '';
   $('libEmpty').hidden = rows.length > 0;
   $('libEmpty').textContent = !lib.length
     ? 'Your library is empty. Every fic you open in the Covers tab is saved here, with all its AO3 tags.'
+    : filterCount() ? 'No fics match the filters.'
     : ui.status === 'Queue' ? 'The queue is empty. Open a fic and tap “Add to queue”.'
     : ui.status === 'WIP' ? 'All your fics and series are complete.'
     : hiddenCount() ? 'No fics match (some are hidden by your hidden tags).' : 'No fics match.';
@@ -430,6 +517,53 @@ function drawList() {
   drawSelBar(rows);
 }
 
+/* ---------- per le statistiche nel tempo: quando inizi e finisci una fanfic, e i giorni in cui leggi ---------- */
+function noteStatus(e, s) {
+  if (s === 'Reading' && !e.startedAt) e.startedAt = Date.now();
+  if (s === 'Completed' && e.status !== 'Completed') e.finishedAt = Date.now();
+  if (['Reading', 'Completed', 'Re-reading'].includes(s) && s !== e.status) noteReadDay();
+  e.status = s;
+}
+function noteReadDay() {
+  const d = new Date().toLocaleDateString('sv');
+  if (readDays[readDays.length - 1] === d) return;
+  readDays = [...readDays.filter(x => x !== d), d].sort().slice(-400);
+  store.put('kv', 'readDays', readDays).catch(() => {});
+}
+
+/* ---------- avvisi in cima alla libreria (solo app): EPUB da aggiornare, controllo da rifare ---------- */
+// Le fanfic con capitoli nuovi di cui hai già un EPUB fatto con l'app
+export const staleEpubs = () => lib.filter(e => e.epubStale && e.workId && !e.gone);
+const CHECK_EVERY = 3 * 86400000;
+export const checkIsOld = () => Date.now() - lastCheck > CHECK_EVERY;
+function drawHints() {
+  const row = $('libUpdateRow'), hint = $('libCheckHint');
+  if (!isNative) { row.hidden = hint.hidden = true; return; }
+  const stale = staleEpubs();
+  row.hidden = !stale.length || !!checking();
+  row.innerHTML = '';
+  if (stale.length) row.append(h('span', {}, t('{n} EPUBs to update with the new chapters.', { n: stale.length })),
+    h('button', { class: 'main', onclick: () => makeEpubs(stale.map(e => e.workId)) }, 'Update them'));
+  const ao3 = lib.some(e => e.workId || seriesNum(e.url));
+  hint.hidden = !ao3 || !checkIsOld() || !!checking() || !row.hidden;
+  hint.innerHTML = '';
+  if (!hint.hidden) hint.append(h('span', {}, lastCheck ? t('Last AO3 check: {when}.', { when: tr(ago(new Date(lastCheck).toLocaleDateString('sv'))) }) : 'You haven\'t checked AO3 for updates yet.'),
+    h('button', { onclick: startCheck }, 'Check now'));
+}
+// Scarica le fanfic da AO3 e ne fa l'EPUB (lo fa la scheda Copertine, in app.js)
+const makeEpubs = (workIds, opts = {}) => document.dispatchEvent(new CustomEvent('ao3c-make', { detail: { ids: workIds, ...opts } }));
+// Fino a che capitolo hai letto una fanfic (per il segno nell'indice dell'EPUB)
+export const readUpTo = workId => (workId && findById('w' + workId)?.chapter) || 0;
+// Dopo aver fatto l'EPUB: queste fanfic sono aggiornate
+export async function markEpubMade(ids) {
+  for (const id of ids) {
+    const e = findById(id);
+    if (!e) continue;
+    e.epub = Date.now(); e.epubStale = false;
+    await save(e);
+  }
+}
+
 /* ---------- più fanfic insieme: seleziona e cambia stato, liste, coda ---------- */
 function drawSelBar(rows = currentRows()) {
   const bar = $('libSelBar');
@@ -457,7 +591,7 @@ function drawSelBar(rows = currentRows()) {
       drawList();
     };
     if (ui.selPanel === 'status') {
-      for (const s of STATUSES) panel.append(h('button', { 'aria-pressed': String(picked.every(e => e.status === s)), onclick: () => apply(e => { e.status = s; }) }, s));
+      for (const s of STATUSES) panel.append(h('button', { 'aria-pressed': String(picked.every(e => e.status === s)), onclick: () => apply(e => { noteStatus(e, s); }) }, s));
     } else if (ui.selPanel === 'lists') {
       for (const l of lists) {
         const allIn = picked.every(e => inList(e, l));
@@ -516,7 +650,7 @@ async function deleteList(name) {
 /* ---------- statistiche (disegnate da stats.js) ---------- */
 export async function showStats() {
   await ensureLoaded();
-  drawStats($('libStats'), lib, { inBook, onTag: showTag });
+  drawStats($('libStats'), lib, { inBook, onTag: showTag, readDays });
 }
 // Dalle statistiche alla libreria, filtrata per una ship, un fandom o un tag
 function showTag(t) {
@@ -553,7 +687,7 @@ function drawDetail(e) {
 
   // stato
   const stBox = h('div', { class: 'chips wrap' });
-  const drawSt = () => chipRow(stBox, STATUSES.map(s => ({ id: s, name: s })), e.status, async s => { e.status = s; await upd(); drawSt(); });
+  const drawSt = () => chipRow(stBox, STATUSES.map(s => ({ id: s, name: s })), e.status, async s => { noteStatus(e, s); await upd(); drawSt(); });
   drawSt();
 
   // liste tue: si possono scegliere più liste insieme
@@ -588,7 +722,12 @@ function drawDetail(e) {
   // capitolo a cui sei arrivata
   const total = e.chaptersDone || 1;
   const chIn = h('input', { type: 'number', min: '0', max: String(total), value: String(e.chapter || 0), inputmode: 'numeric', 'aria-label': 'Chapter' });
-  const setCh = async v => { e.chapter = Math.max(0, Math.min(total, v | 0)); chIn.value = e.chapter; await upd(); };
+  const setCh = async v => {
+    const before = e.chapter || 0;
+    e.chapter = Math.max(0, Math.min(total, v | 0)); chIn.value = e.chapter;
+    if (e.chapter > before) { noteReadDay(); if (!e.startedAt) e.startedAt = Date.now(); }
+    await upd();
+  };
   chIn.onchange = () => setCh(+chIn.value);
   const prog = h('div', { class: 'row prog' },
     h('button', { 'aria-label': 'One chapter less', onclick: () => setCh((e.chapter || 0) - 1) }, '−'), chIn,
@@ -628,6 +767,7 @@ function drawDetail(e) {
         : [e.words ? wordsTxt(e.words) : '', `${e.chaptersDone}/${e.chaptersTotal} chapters`, e.complete ? 'complete' : 'WIP', e.updated ? 'updated ' + e.updated : '']).filter(Boolean).join(' · ')),
       h('div', { class: 'row', style: 'margin-top:8px' },
         isSeries ? null : ao3Btn(e.url, 'Open on AO3'),
+        isNative && !isSeries && e.workId ? h('button', { class: 'main', onclick: () => makeEpubs([e.workId], { manual: true }) }, e.epub ? 'Update the EPUB from AO3' : 'Make the EPUB from AO3') : null,
         seriesUrl ? ao3Btn(seriesUrl, isSeries ? 'Open series on AO3' : 'Series on AO3') : null,
         !isSeries && !e.url ? h('span', { class: 'note', style: 'margin:0' }, 'No AO3 link in this file') : null)));
 
@@ -832,8 +972,29 @@ export async function importAo3(d) {
     const works = d.works.slice(0, 500).map(meta);
     return { id: await saveSeries({ name: s(d.name) || works[0]?.series?.name || 'Series', url: absAo3(s(d.url)) }, works), title: s(d.name), series: true };
   }
+  if (d.k === 'l') {
+    // un elenco di AO3 (segnalibri, da leggere, cronologia, abbonamenti…): tutte le fanfic della pagina,
+    // e se l'elenco è uno dei tuoi finiscono anche nella lista con lo stesso nome
+    const list = listNameFor(d.from);
+    if (list && !lists.includes(list)) { lists.push(list); await saveLists(); }
+    const put = async id => { const e = findById(id); if (list && e && !inList(e, list)) { e.lists = [...(e.lists || []), list]; await save(e); } };
+    let count = 0;
+    for (const m of (Array.isArray(d.works) ? d.works : []).slice(0, 500).map(meta)) { await put(await saveToLibrary(m, null)); count++; }
+    for (const u of (Array.isArray(d.links) ? d.links : []).slice(0, 500)) {
+      try { await put((await addByLink(String(u))).id); count++; } catch { /* non è un link di AO3 */ }
+    }
+    return { list: true, listName: list, count, title: list };
+  }
   const m = meta(d);
   return { id: await saveToLibrary(m, null), title: m.title };
+}
+// Il nome della lista per un elenco di AO3 (nella lingua dell'app quando la importi)
+function listNameFor(from) {
+  const it = document.documentElement.lang === 'it';
+  return {
+    bookmarks: it ? 'Segnalibri AO3' : 'AO3 bookmarks', later: it ? 'Da leggere (AO3)' : 'AO3 Marked for Later',
+    history: it ? 'Cronologia AO3' : 'AO3 history', subscriptions: it ? 'Abbonamenti AO3' : 'AO3 subscriptions'
+  }[from] || '';
 }
 // Solo il link: si salva subito, i dati arrivano dopo (segnalibro o file)
 export async function addByLink(text) {
@@ -878,6 +1039,13 @@ export async function addFromText(text) {
   return addByLink(text);
 }
 function showAdded(r, how) {
+  if (r.list) {
+    // un elenco intero: si apre la sua lista (o tutta la libreria)
+    $('libImportStatus').textContent = t('Added {n} fics from AO3.', { n: r.count }) + (r.listName ? ' ' + t('They are in the list “{name}”.', { name: r.listName }) : '');
+    ui.status = r.listName ? 'list:' + r.listName : 'All'; ui.tags = []; ui.q = ''; $('libSearch').value = '';
+    closeDetail();
+    return;
+  }
   $('libImportStatus').textContent = `${how}: “${r.title}”.` + (r.why === 'login'
     ? ' ' + tr('Only the link is saved: this fic is visible only to people logged in to AO3. Download it from AO3 and open it in the app to get the details.')
     : r.why ? ' ' + tr('Only the link is saved: I couldn\'t reach AO3 (are you offline?). Share the link again later to get the details.') : '');
@@ -895,6 +1063,65 @@ export async function addFromHash(json) {
   await ensureLoaded();
   const r = await importAo3(JSON.parse(json));
   showAdded(r, 'Added from AO3');
+}
+
+/* ---------- controllo degli aggiornamenti e importazione dalle tue liste (solo app, in ao3check.js) ---------- */
+// only: solo queste fanfic (per esempio quelle segnalate dalla notifica)
+export async function startCheck(only = null) {
+  await ensureLoaded();
+  await checkUpdates({
+    lib: () => lib, save, importAo3, seriesNum, only,
+    onDone: async (res, halted) => {
+      if (!halted && !only) { lastCheck = Date.now(); await store.put('kv', 'lastCheck', lastCheck).catch(() => {}); }
+      if (res.chapters || res.newFics) ui.status = 'WIP';
+      if (!$('library').hidden) drawList();
+    }
+  });
+}
+export const isCheckRunning = () => !!checking();
+async function importLists(kind) {
+  closeSheets();
+  await ensureLoaded();
+  let total = 0, listName = '';
+  await importPages(kind, async d => { const r = await importAo3(d); total += r.count; listName = r.listName; drawList(); });
+  if (listName) { ui.status = 'list:' + listName; ui.tags = []; ui.q = ''; $('libSearch').value = ''; }
+  closeDetail();
+  if (total) $('libImportStatus').textContent += ' ' + t('Added {n} fics from AO3.', { n: total });
+}
+
+/* ---------- accesso ad AO3 (solo app) ---------- */
+async function drawAccount() {
+  const acc = await ao3Account(), b = $('ao3LoginTxt');
+  b.innerHTML = '';
+  if (acc.loggedIn) {
+    b.append(h('span', {}, 'Logged in to AO3'), acc.username ? h('span', { translate: 'no' }, ' · ' + acc.username) : null,
+      h('small', {}, acc.expired ? 'AO3 logged you out: tap to log in again.' : 'Tap to log out. Your password was never saved in the app.'));
+  } else {
+    b.append(h('span', {}, 'Log in to AO3'), h('small', {}, 'For fics only for registered users, and to import your AO3 lists. You type your password on AO3\'s own page: the app never sees it.'));
+  }
+}
+async function accountTap() {
+  const acc = await ao3Account();
+  if (acc.loggedIn && !acc.expired) {
+    if (!window.confirm(t('Log out of AO3 in this app? Fics only for registered users won\'t update until you log in again.'))) return;
+    await ao3Logout();
+    $('libImportStatus').textContent = tr('Logged out of AO3.');
+  } else await ensureLoggedIn(true);
+  drawAccount();
+}
+// Se serve l'accesso: apre la pagina di accesso di AO3
+async function ensureLoggedIn(force = false) {
+  const acc = await ao3Account();
+  if (acc.loggedIn && !acc.expired && !force) return true;
+  try {
+    const r = await ao3Login({ title: tr('Log in to AO3'), cancel: tr('Cancel') });
+    $('libImportStatus').textContent = r.username ? t('Logged in to AO3 as {name}.', { name: r.username }) : tr('Logged in to AO3.');
+    drawAccount();
+    return true;
+  } catch {
+    $('libImportStatus').textContent = tr('Not logged in to AO3.');
+    return false;
+  }
 }
 
 // Fanfic già pronte (EPUB con copertina fatti con l'app, EPUB o HTML di AO3): solo nella libreria, senza rifare nulla
@@ -927,15 +1154,22 @@ export async function initLibrary() {
     try { showAdded(await addFromText(text), 'Added'); }
     catch { $('libPasteBox').hidden = false; $('libPasteIn').value = ''; $('libImportStatus').textContent = 'Nothing from AO3 to paste. On a fic\'s AO3 page tap the bookmark, then “Copy for the app”. Or paste a fic\'s link here.'; }
   };
-  $('libRandomBtn').onclick = randomPick;
   if (isNative) {
     $('libCheckBtn').hidden = false;
-    $('libCheckBtn').onclick = () => checkUpdates({
-      lib: () => lib, save, importAo3, seriesNum,
-      onDone: res => { if (res.chapters || res.newFics) ui.status = 'WIP'; drawList(); }
-    });
+    $('libCheckBtn').onclick = () => startCheck();
+    $('ao3LoginBtn').hidden = false;
+    $('ao3LoginBtn').onclick = accountTap;
+    $('ao3ImportBtn').hidden = false;
+    $('ao3ImportBtn').onclick = async () => { if (await ensureLoggedIn()) setTimeout(() => openSheet('sheetImport'), 60); };
+    for (const b of document.querySelectorAll('[data-import]')) b.onclick = () => importLists(b.dataset.import);
+    drawAccount();
   }
   $('libCheckStop').onclick = stopCheck;
+  // filtri e scelta a caso: menu che salgono dal basso
+  $('libFilterBtn').onclick = () => { drawFilterSheet(); openSheet('sheetFilters'); };
+  $('libFilterClear').onclick = () => { ui.f = { ...FILTERS0, ratings: [] }; saveFilters(); drawFilterSheet(); drawList(); };
+  $('libRandomBtn').onclick = () => { drawRandomSheet(); openSheet('sheetRandom'); };
+  $('libRandomGo').onclick = randomPick;
   $('libSelBtn').onclick = () => { ui.sel = ui.sel ? null : new Set(); ui.selPanel = ''; ui.selMsg = ''; drawList(); if (ui.sel) $('libList').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('libShareBtn').onclick = shareList;
   $('libExportBtn').onclick = exportSheet;
@@ -955,12 +1189,18 @@ export async function initLibrary() {
   $('libSearch').oninput = e => { clearTimeout(st); st = setTimeout(() => { ui.q = e.target.value.trim(); drawList(); }, 200); };
   $('libSort').onchange = e => { ui.sort = e.target.value; drawList(); };
   // Menu che salgono dal basso: "Aggiungi" e gli strumenti della libreria
-  const openSheet = id => { closeSheets(); $('sheetBg').hidden = false; $(id).classList.add('open'); $(id).querySelector('button,label')?.focus({ preventScroll: true }); };
   $('libAddBtn').onclick = () => openSheet('sheetAdd');
   $('libToolsBtn').onclick = () => openSheet('sheetTools');
   $('sheetBg').onclick = closeSheets;
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
-  for (const s of document.querySelectorAll('.sheet')) s.addEventListener('click', e => { if (e.target.closest('button,label')) setTimeout(closeSheets, 0); });
+  // i menu con scelte (filtri, scelta a caso) restano aperti mentre scegli; gli altri si chiudono al tocco
+  for (const s of document.querySelectorAll('.sheet')) s.addEventListener('click', e => { if (!s.classList.contains('stay') && e.target.closest('button,label')) setTimeout(closeSheets, 0); });
+  for (const b of document.querySelectorAll('[data-close-sheet]')) b.onclick = closeSheets;
+}
+function openSheet(id) {
+  closeSheets();
+  $('sheetBg').hidden = false; $(id).classList.add('open');
+  $(id).querySelector('button,label')?.focus({ preventScroll: true });
 }
 function closeSheets() {
   $('sheetBg').hidden = true;

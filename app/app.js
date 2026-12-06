@@ -2,17 +2,22 @@ import { readBook, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, 
 import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl, forgetImages } from './photos.js';
 import { W, H, TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
-import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare, reloadLibrary } from './library.js';
-import { isNative, saveOrDownload, readClipboard, onShared } from './native.js';
-import { ao3Link } from './ao3read.js';
+import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare, reloadLibrary,
+  importAo3, markEpubMade, readUpTo, watchList, onLibraryChange, startCheck, checkIsOld, isCheckRunning } from './library.js';
+import { isNative, saveOrDownload, readClipboard, onShared, deliver, readestInstalled, fetchLink, saveBackupFile, watch } from './native.js';
+import { ao3Link, downloadWork } from './ao3read.js';
 import { bookmarkletCode } from './bookmarklet.js';
 import { setupPeek } from './peek.js';
 import './theme.js';   // tema giorno/notte: si sistema da solo all'avvio
-import { initI18n, setLang, getLang, onLangChange, tr } from './i18n.js';
+import { initI18n, setLang, getLang, onLangChange, tr, t } from './i18n.js';
 initI18n();
 
 const $ = id => document.getElementById(id);
-const OPT_DEFAULTS = { badgeRating: true, badgeWip: true, badgeWords: false, notesAtEnd: false, embedImages: false, autoUpdate: true, mergeSeries: false };
+const OPT_DEFAULTS = {
+  badgeRating: true, badgeWip: true, badgeWords: false, badgeShip: false, notesAtEnd: false, embedImages: false, autoUpdate: true, mergeSeries: false,
+  // solo nell'app Android
+  sendReadest: true, autoBackup: true, autoCheck: false, notify: false
+};
 let made = [];    // EPUB creati in questa sessione, per il riepilogo
 let batchDesign = null;   // { tpl, style }: stesso design per le fanfic successive
 let opts = { ...OPT_DEFAULTS };
@@ -28,8 +33,24 @@ async function loadOpts() {
   for (const k of Object.keys(OPT_DEFAULTS)) {
     const el = $('o-' + k);
     el.checked = !!opts[k];
-    el.onchange = () => { opts[k] = el.checked; store.put('kv', 'opts', opts).catch(() => {}); };
+    el.onchange = async () => {
+      opts[k] = el.checked;
+      // notifiche: serve il permesso di Android; se lo neghi, l'opzione si spegne
+      if (k === 'notify' && el.checked && !(await watch.permission().catch(() => false))) {
+        opts.notify = el.checked = false;
+        $('backupStatus').textContent = tr('Notifications are off for AO3 Covers in Android settings, so I can\'t tell you about new chapters.');
+      }
+      store.put('kv', 'opts', opts).catch(() => {});
+      if (k === 'notify') syncWatch();
+    };
   }
+  // le opzioni che valgono solo nell'app Android
+  document.querySelectorAll('[data-native]').forEach(el => { el.hidden = !isNative; });
+}
+// L'elenco delle fanfic non complete da guardare ad app chiusa (o il controllo spento)
+function syncWatch() {
+  if (!isNative) return;
+  watch.setList({ enabled: !!opts.notify, lang: getLang(), works: opts.notify ? watchList() : [] })?.catch?.(() => {});
 }
 
 /* ---------- caricamento file ---------- */
@@ -157,8 +178,22 @@ function afterPhoto() {
     cur.tpl = TEMPLATES.find(t => t.id === batchDesign.tpl) || TEMPLATES[0];
     cur.style = { ...batchDesign.style };
   }
+  // una parte di una serie: lo stesso design delle altre parti (modello, colori, carattere)
+  if (!cur.tpl && cur.seriesDesign) {
+    cur.tpl = TEMPLATES.find(t => t.id === cur.seriesDesign.tpl) || null;
+    if (cur.tpl) {
+      cur.style = { ...STYLE_DEFAULT, ...cur.seriesDesign.style };
+      $('prevNotice').textContent = 'Same design as the other parts of this series. To change it, tap “Change design”.';
+      $('prevNotice').hidden = false;
+      return showStep('prev');
+    }
+  }
   showStep(batchDesign && cur.tpl ? 'prev' : 'tpl');
 }
+// Chiave per ricordare il design di una serie (il link della serie, o il suo nome)
+const seriesDesignKey = m => m.series && !m.mergedSeries ? 'seriesDesign:' + (absAo3(m.series.url || '') || m.series.name) : '';
+// I dati da scrivere sulla copertina: quelli della fanfic, più il nome della ship (se scelto nelle opzioni)
+const coverMeta = () => ({ ...cur.job.meta, shipName: cur.ship.members.length > 1 ? cur.shipName : '' });
 function pick(slot, c, imgs) {
   cur.pick[slot] = { c, imgs };
   combine();
@@ -317,6 +352,8 @@ async function startJob(i, { manual = false } = {}) {
     workMem = await store.get('kv', job.memKey);
     shipMem = await store.get('kv', 'ship:' + cur.key);
     userIds = (await store.get('kv', 'shipUser:' + cur.key)) || [];
+    const sk = seriesDesignKey(job.meta);
+    cur.seriesDesign = sk ? await store.get('kv', sk) : null;
   } catch { /* nessuna memoria */ }
   if (shipMem) addPhotoCard({ ...shipMem, tag: 'Chosen last time' }, { select: true });
   userIds.forEach(id => addPhotoCard({ kind: 'user', id, tag: 'Your photo' }));
@@ -448,7 +485,7 @@ function drawTemplates() {
     b.append(cv, cap);
     rail.append(b);
     // miniatura: la stessa copertina disegnata in piccolo (a grandezza piena sarebbero 10 volte più lente)
-    requestAnimationFrame(() => render(cv, t, cur.job.meta, cur.photoImgs, opts, cur.style, TPL_THUMB));
+    requestAnimationFrame(() => render(cv, t, coverMeta(), cur.photoImgs, opts, cur.style, TPL_THUMB));
     b.onclick = () => { cur.tpl = t; showStep('prev'); };
   }
   rail.scrollLeft = keep;
@@ -471,7 +508,7 @@ function randomDesign() {
 $('randomBtn').onclick = randomDesign;
 $('randomAgainBtn').onclick = randomDesign;
 function drawPreview(eink = true) {
-  render($('bigCanvas'), cur.tpl, cur.job.meta, cur.photoImgs, opts, cur.style);
+  render($('bigCanvas'), cur.tpl, coverMeta(), cur.photoImgs, opts, cur.style);
   if (eink) einkPreview($('bigCanvas'), $('einkCanvas'));
   const more = jobs.length - ji - 1;
   $('batchRow').hidden = cur.redo || more < 1;
@@ -561,9 +598,11 @@ async function confirm({ auto = false } = {}) {
     if (job.kind === 'merged') await saveSeries({ name: job.meta.title, url: absAo3(job.meta.url) }, job.works.map(w => w.meta), $('bigCanvas')).catch(() => {});
     else await setThumb((job.works || [job.book]).map(w => libId(w.meta, w.fileName)), $('bigCanvas')).catch(() => {});
     const imageReport = { onProgress: msg => { btn.textContent = msg; } };
+    // nell'indice dell'EPUB, un segno al primo capitolo che non hai ancora letto (dalla libreria)
+    const readUpToCh = job.works?.length === 1 ? readUpTo(job.works[0].meta.workId) : 0;
     const blob = job.kind === 'epub'
       ? await addCoverToEpub(job.book, cover)
-      : await buildEpubFromHtml(job.works, job.meta, cover, { ...opts, imageReport });
+      : await buildEpubFromHtml(job.works, job.meta, cover, { ...opts, imageReport, readUpTo: readUpToCh });
     const name = fileNameFor(job.meta);
     lastOut = new File([blob], name, { type: 'application/epub+zip' });
     const imgNote = opts.embedImages && imageReport.found
@@ -584,13 +623,21 @@ async function confirm({ auto = false } = {}) {
     } else photoDesc = mainDesc = descOf(cur.photo, adj);
     await store.put('kv', job.memKey, { photo: photoDesc, tpl: cur.tpl.id, style: { ...cur.style }, date: Date.now() }).catch(() => {});
     if (cur.ship.members.length) await store.put('kv', 'ship:' + cur.key, mainDesc).catch(() => {});
-    const saved = await download(lastOut, { share: !auto });
+    // le altre parti della serie useranno lo stesso design
+    const sk = seriesDesignKey(job.meta);
+    if (sk) await store.put('kv', sk, { tpl: cur.tpl.id, style: { ...cur.style } }).catch(() => {});
+    // nella libreria: queste fanfic hanno un EPUB aggiornato
+    await markEpubMade((job.works || [job.book]).map(w => libId(w.meta, w.fileName))).catch(() => {});
+    const saved = await download(lastOut, { share: auto ? false : opts.sendReadest ? 'readest' : true });
     madeItem.saveNote = saveProblem(saved, auto);
+    madeItem.uri = saved?.uri || '';
     if (auto) return nextJob();
     $('doneName').textContent = name;
     $('doneImages').textContent = imgNote; $('doneImages').hidden = !imgNote;
     $('shareBtn').hidden = isNative || !(navigator.canShare && navigator.canShare({ files: [lastOut] }));
-    $('doneWeb').hidden = isNative; $('doneNative').hidden = !isNative || !!madeItem.saveNote;
+    const toReadest = isNative && opts.sendReadest && await readestInstalled();
+    $('doneWeb').hidden = isNative; $('doneNative').hidden = !isNative || !!madeItem.saveNote || toReadest;
+    $('doneReadest').hidden = !toReadest || !!madeItem.saveNote;
     $('doneSave').textContent = madeItem.saveNote; $('doneSave').hidden = !madeItem.saveNote;
     $('nextBtn').textContent = cur.redo || ji + 1 >= jobs.length ? 'Finish' : 'Next fic';
     showStep('done');
@@ -624,22 +671,49 @@ const userPhoto = slot => async e => {
   await useUserPhoto(slot, f);
 };
 // Foto copiata (per esempio su Pinterest o nel browser: tieni premuta l'immagine → Copia immagine)
+// …oppure il link di una foto o di una pagina (Pinterest, X…): si scarica la foto (nell'app sempre, nel browser solo se il sito lo permette)
 const pastePhoto = slot => async () => {
   const st = $(STATUS[slot]);
+  let text = '';
   try {
     if (isNative) {
       const r = await readClipboard();
-      if (r.image) { await useUserPhoto(slot, r.image); st.textContent = 'Photo pasted ✓'; }
-      else st.textContent = 'There\'s no photo to paste: long-press a photo, tap “Copy image”, then try again.';
-      return;
+      if (r.image) { await useUserPhoto(slot, r.image); st.textContent = 'Photo pasted ✓'; return; }
+      text = (r.text || '').trim();
+    } else {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(t => t.startsWith('image/'));
+        if (type) { await useUserPhoto(slot, await item.getType(type)); st.textContent = 'Photo pasted ✓'; return; }
+        if (item.types.includes('text/plain')) text = (await (await item.getType('text/plain')).text()).trim();
+      }
     }
-    for (const item of await navigator.clipboard.read()) {
-      const type = item.types.find(t => t.startsWith('image/'));
-      if (type) { await useUserPhoto(slot, await item.getType(type)); st.textContent = 'Photo pasted ✓'; return; }
-    }
-    st.textContent = 'There\'s no photo to paste: long-press a photo, tap “Copy image”, then try again.';
-  } catch { st.textContent = 'This browser doesn\'t let me read copied photos: save the photo and use “Use my own photo”.'; }
+  } catch { st.textContent = 'This browser doesn\'t let me read copied photos: save the photo and use “Use my own photo”.'; return; }
+  if (!/^https?:\/\/\S+$/i.test(text)) { st.textContent = 'There\'s no photo or photo link to paste: long-press a photo and tap “Copy image” (or copy its link), then try again.'; return; }
+  st.textContent = 'Downloading the photo from the link…';
+  try { await useUserPhoto(slot, await imageFromLink(text)); st.textContent = 'Photo pasted ✓'; }
+  catch (e) {
+    st.textContent = e.message === 'noimage' ? 'I couldn\'t find a photo at that link: open the photo itself and copy its link, or save it and use “Use my own photo”.'
+      : isNative ? 'I couldn\'t download that photo (are you offline?).'
+      : 'This website doesn\'t let the browser download its photos: save the photo and use “Use my own photo” (the Android app can download it).';
+  }
 };
+async function imageFromLink(url) {
+  if (!isNative) {
+    const b = await (await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit' })).blob();
+    if (!b.type.startsWith('image/')) throw new Error('noimage');
+    return b;
+  }
+  let r = await fetchLink(url);
+  if (!r.type.startsWith('image/')) {
+    // una pagina: la sua immagine principale (quella che si vede quando condividi il link)
+    const doc = new DOMParser().parseFromString(await r.blob.text(), 'text/html');
+    const src = doc.querySelector('meta[property="og:image"], meta[name="og:image"], meta[name="twitter:image"], meta[property="twitter:image"]')?.getAttribute('content');
+    if (!src) throw new Error('noimage');
+    r = await fetchLink(new URL(src, url).href);
+    if (!r.type.startsWith('image/')) throw new Error('noimage');
+  }
+  return r.blob;
+}
 if (isNative || navigator.clipboard?.read) {
   $('pastePhoto').hidden = false; $('pastePhoto2').hidden = false;
   $('pastePhoto').onclick = pastePhoto(0); $('pastePhoto2').onclick = pastePhoto(1);
@@ -687,7 +761,7 @@ $('confirmBtn').onclick = confirm;
 $('againBtn').onclick = () => lastOut && download(lastOut);
 $('shareBtn').onclick = () => navigator.share({ files: [lastOut] }).catch(() => {});
 function goHome() {
-  cur = null; books = []; jobs = []; made = []; batchDesign = null;
+  cur = null; books = []; jobs = []; made = []; batchDesign = null; sendAllAfter = false;
   $('queue').innerHTML = ''; $('queueActions').hidden = true;
   inWork = false; showTab('covers');
 }
@@ -728,10 +802,57 @@ function showSummary() {
     li.append(txt, btns);
     ul.append(li);
   }
+  // nell'app: sono in Documenti, e si possono mandare tutti insieme a Readest
+  $('summaryWeb').hidden = isNative; $('summaryNative').hidden = !isNative;
+  const uris = made.map(m => m.uri).filter(Boolean);
+  $('summaryReadest').hidden = !isNative || !uris.length;
+  $('summaryReadest').textContent = opts.sendReadest ? 'Send them all to Readest' : 'Share them all';
+  $('summaryReadest').onclick = () => deliver(uris, 'AO3 Covers', { readest: opts.sendReadest });
+  // aggiornati da AO3 in automatico: vanno subito a Readest (se l'opzione è attiva)
+  if (sendAllAfter && isNative && opts.sendReadest && uris.length && made.every(m => m.auto)) {
+    readestInstalled().then(ok => { if (ok) { deliver(uris, 'AO3 Covers', { readest: true }); $('summaryLead').textContent += ' ' + tr('Sent to Readest.'); } });
+  }
+  sendAllAfter = false;
   showStep('summary');
 }
 $('nextBtn').onclick = nextJob;
 $('summaryHome').onclick = goHome;
+
+/* ---------- da AO3 all'EPUB (solo app): scarica le fanfic e ne fa l'EPUB ---------- */
+// Da "Condividi", dalla scheda di una fanfic o da "Aggiornale" (le WIP con capitoli nuovi).
+// Se una fanfic ha già una copertina, l'EPUB nuovo si fa subito con quella (opzione "Aggiorna subito");
+// alla fine, con l'opzione "Manda a Readest", gli EPUB fatti così vanno direttamente a Readest.
+let sendAllAfter = false;
+async function makeFromAo3(ids) {
+  if (!isNative || !ids.length) return;
+  goHome();
+  const files = [];
+  for (const [i, id] of ids.entries()) {
+    const li = document.createElement('li');
+    li.textContent = ids.length > 1 ? `Downloading from AO3… ${i + 1} of ${ids.length}` : 'Downloading the fic from AO3…';
+    $('queue').append(li);
+    try {
+      const { meta, file } = await downloadWork(id);
+      await importAo3(meta).catch(() => {});
+      files.push(file);
+      li.remove();
+    } catch (e) {
+      li.className = 'err';
+      li.textContent = e.message === 'login'
+        ? t('AO3 fic {id}: only people logged in to AO3 can download it. Log in from the Library tools (the three dots), then try again.', { id })
+        : t('AO3 fic {id}: I couldn\'t download it ({why}). Try again later.', { id, why: e.message });
+    }
+    if (i < ids.length - 1) await new Promise(r => setTimeout(r, 3000));   // senza fretta: AO3 rallenta chi chiede troppe pagine
+  }
+  if (!files.length) return;
+  await addFiles(files);
+  if (!books.length) return;
+  await fontsReady();
+  jobs = makeJobs();
+  sendAllAfter = true;
+  if (jobs.length) startJob(0);
+}
+document.addEventListener('ao3c-make', e => makeFromAo3(e.detail?.ids || []));
 $('exportBtn').onclick = async () => {
   try {
     const r = await download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`));
@@ -830,7 +951,10 @@ function wireGuide() {
   await initLibrary();
   // App Android: link di AO3, file e foto arrivati da "Condividi" o da "Apri con"
   if (isNative) onShared(async ({ text, files }) => {
-    if (text && ao3Link(text) && !files.length) { showTab('lib'); await addFromShare(text); return; }
+    // il link di una fanfic: si scarica da AO3 e si passa subito alla copertina (resta anche in libreria)
+    const link = text && !files.length ? ao3Link(text) : null;
+    if (link?.kind === 'w') { await makeFromAo3([link.id]); return; }
+    if (link) { showTab('lib'); await addFromShare(text); return; }
     const imgs = files.filter(f => f.type.startsWith('image/')), docs = files.filter(f => !f.type.startsWith('image/'));
     if (imgs.length) {
       if (cur && inWork) { showTab('covers'); showStep('photo'); await useUserPhoto(0, imgs[0]); }
@@ -866,11 +990,28 @@ function wireGuide() {
     if (!seen) showTab('guide');
   }
   // Chiede al browser di non cancellare la libreria quando il telefono ha poco spazio
-  if (navigator.storage?.persist) {
-    try {
-      const has = (await store.all('kv')).some(([k]) => typeof k === 'string' && k.startsWith('lib:'));
-      if (has && !(await navigator.storage.persisted())) await navigator.storage.persist();
-    } catch { /* non disponibile */ }
+  let hasLib = false;
+  try { hasLib = (await store.all('kv')).some(([k]) => typeof k === 'string' && k.startsWith('lib:')); } catch { /* non disponibile */ }
+  if (navigator.storage?.persist && hasLib) {
+    try { if (!(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { /* non disponibile */ }
+  }
+  if (isNative) {
+    // Notifiche ad app chiusa: l'elenco delle fanfic da guardare segue la libreria (e la lingua)
+    onLibraryChange(syncWatch); onLangChange(syncWatch); syncWatch();
+    // Copia di sicurezza automatica, una volta a settimana
+    if (opts.autoBackup && hasLib) {
+      const last = await store.get('kv', 'lastAutoBackup').catch(() => 0);
+      if (Date.now() - (last || 0) > 7 * 86400000) {
+        try {
+          await saveBackupFile(await store.exportBackup(), `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`);
+          await store.put('kv', 'lastAutoBackup', Date.now());
+        } catch { /* si riprova la prossima volta */ }
+      }
+    }
+    // La notifica ha trovato capitoli nuovi: si aggiornano quelle fanfic. Oppure il controllo automatico all'apertura.
+    const found = await watch.takeFound();
+    if (found.length) setTimeout(() => { showTab('lib'); startCheck(found); }, 1500);
+    else if (opts.autoCheck && hasLib && checkIsOld()) setTimeout(() => { if (!isCheckRunning()) startCheck(); }, 5000);
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative) {
     // Avviso quando su Netlify c'è una versione nuova

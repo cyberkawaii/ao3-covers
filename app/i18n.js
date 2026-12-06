@@ -189,6 +189,83 @@ const IT = {
   'Couldn\'t save the file: tap “Download” to try again.': 'Impossibile salvare il file: tocca “Scarica” per riprovare.',
   'try again in a moment.': 'riprova tra poco.',
   'Not saved: the phone\'s memory may be full.': 'Non salvato: la memoria del telefono potrebbe essere piena.',
+  // da AO3 all'EPUB, Readest, accesso ad AO3, importazione
+  'Downloading the fic from AO3…': 'Scarico la fanfic da AO3…',
+  'AO3 fic {id}: only people logged in to AO3 can download it. Log in from the Library tools (the three dots), then try again.':
+    'Fanfic AO3 {id}: la può scaricare solo chi ha fatto l’accesso ad AO3. Accedi dagli strumenti della Libreria (i tre puntini) e riprova.',
+  'AO3 fic {id}: I couldn\'t download it ({why}). Try again later.': 'Fanfic AO3 {id}: non sono riuscita a scaricarla ({why}). Riprova più tardi.',
+  'Sent to Readest.': 'Mandati a Readest.',
+  'Send them all to Readest': 'Mandali tutti a Readest', 'Share them all': 'Condividili tutti',
+  'They\'re saved in <b>Documents › AO3 Covers</b>. Send them all to Readest with the button below, or one at a time with <b>Download</b>.':
+    'Sono salvati in <b>Documenti › AO3 Covers</b>. Mandali tutti a Readest con il pulsante qui sotto, oppure uno alla volta con <b>Scarica</b>.',
+  'It\'s saved in <b>Documents › AO3 Covers</b> and sent to <b>Readest</b>. To send it somewhere else, tap <b>Download again</b>.':
+    'È salvato in <b>Documenti › AO3 Covers</b> e mandato a <b>Readest</b>. Per mandarlo da un’altra parte, tocca <b>Scarica di nuovo</b>.',
+  'Fics and series that aren\'t complete yet. In the Android app, <b>Check AO3 for updates</b> (three dots) finds new chapters and <b>Update them</b> remakes their EPUBs. On the website, download the fic again from AO3 and open it in the app.':
+    'Fanfic e serie non ancora complete. Nell’app Android, <b>Controlla aggiornamenti su AO3</b> (tre puntini) trova i capitoli nuovi e <b>Aggiornali</b> rifà i loro EPUB. Sul sito, scarica di nuovo la fanfic da AO3 e aprila nell’app.',
+  'Update the EPUB from AO3': 'Aggiorna l’EPUB da AO3', 'Make the EPUB from AO3': 'Fai l’EPUB da AO3',
+  '{n} EPUBs to update with the new chapters.': '{n} EPUB da aggiornare con i capitoli nuovi.', 'Update them': 'Aggiornali',
+  'Last AO3 check: {when}.': 'Ultimo controllo su AO3: {when}.', 'You haven\'t checked AO3 for updates yet.': 'Non hai ancora controllato gli aggiornamenti su AO3.',
+  'Check now': 'Controlla ora',
+  'Log in to AO3': 'Accedi ad AO3', 'Logged in to AO3': 'Accesso ad AO3 fatto',
+  'AO3 logged you out: tap to log in again.': 'AO3 ti ha fatto uscire: tocca per accedere di nuovo.',
+  'Tap to log out. Your password was never saved in the app.': 'Tocca per uscire. La tua password non è mai stata salvata nell’app.',
+  'For fics only for registered users, and to import your AO3 lists. You type your password on AO3\'s own page: the app never sees it.':
+    'Per le fanfic solo per utenti registrati e per importare le tue liste di AO3. La password la scrivi sulla pagina di AO3: l’app non la vede mai.',
+  'Log out of AO3 in this app? Fics only for registered users won\'t update until you log in again.':
+    'Uscire da AO3 in questa app? Le fanfic solo per utenti registrati non si aggiorneranno finché non accedi di nuovo.',
+  'Logged out of AO3.': 'Sei uscita da AO3.', 'Logged in to AO3.': 'Accesso ad AO3 fatto.', 'Logged in to AO3 as {name}.': 'Accesso ad AO3 fatto come {name}.',
+  'Not logged in to AO3.': 'Accesso ad AO3 non fatto.',
+  'Import from AO3': 'Importa da AO3', 'Your bookmarks, Marked for Later, history or subscriptions': 'I tuoi segnalibri, “Marked for Later”, la cronologia o gli abbonamenti',
+  'One page every few seconds, so AO3 isn\'t bothered. The fics also go in a list with the same name. Keep the app open.':
+    'Una pagina ogni qualche secondo, per non disturbare AO3. Le fanfic finiscono anche in una lista con lo stesso nome. Tieni l’app aperta.',
+  'Your bookmarks': 'I tuoi segnalibri', 'Marked for Later': 'Marked for Later (da leggere)', 'Subscriptions': 'Abbonamenti',
+  'Fics and series you subscribed to (as links: “Check AO3 for updates” fills in the details)': 'Fanfic e serie a cui sei abbonata (come link: “Controlla aggiornamenti su AO3” aggiunge i dati)',
+  'History': 'Cronologia', 'Every fic you opened on AO3: it can be long': 'Tutte le fanfic che hai aperto su AO3: può essere lunga',
+  'Stop the import': 'Ferma l’importazione', 'Importing from AO3… page {n}. Keep the app open.': 'Importo da AO3… pagina {n}. Tieni l’app aperta.',
+  'AO3 logged you out: log in again from the Library tools (the three dots).': 'AO3 ti ha fatto uscire: accedi di nuovo dagli strumenti della Libreria (i tre puntini).',
+  'Import stopped.': 'Importazione fermata.', '{n} pages read from AO3.': '{n} pagine lette da AO3.',
+  'Added {n} fics from AO3.': 'Aggiunte {n} fanfic da AO3.', 'They are in the list “{name}”.': 'Sono nella lista “{name}”.',
+  // filtri e scelta a caso
+  'Filters': 'Filtri', 'Length': 'Lunghezza', 'Any': 'Qualsiasi', 'Short (under 10k words)': 'Corte (meno di 10k parole)',
+  'Medium (10k–50k)': 'Medie (10k–50k)', 'Long (50k–100k)': 'Lunghe (50k–100k)', 'Very long (over 100k)': 'Lunghissime (più di 100k)',
+  'Show only': 'Mostra solo', 'Complete fics': 'Fanfic complete', 'In the queue, not started yet': 'In coda, non ancora iniziate',
+  'Clear filters': 'Togli i filtri', 'No fics match the filters.': 'Nessuna fanfic corrisponde ai filtri.',
+  'What should I read now?': 'Cosa leggo adesso?', 'How much time do you have?': 'Quanto tempo hai?',
+  'A little (up to 10k words)': 'Poco (fino a 10k parole)', 'An evening (up to 40k)': 'Una serata (fino a 40k)', 'Lots': 'Tanto',
+  'Only': 'Solo', 'Ship': 'Ship', 'Pick one': 'Scegline una', 'Pick one ({n} to choose from)': 'Scegline una (tra {n})',
+  'Nothing matches these choices: try others.': 'Niente corrisponde a queste scelte: provane altre.',
+  // opzioni nuove
+  'Ship name on the cover': 'Nome della ship sulla copertina',
+  'The name in the “Ship name” box when you choose the photo (for example Minsung), as a small label like the rating':
+    'Il nome nella casella “Nome della ship” quando scegli la foto (per esempio Minsung), come piccola etichetta, come il rating',
+  'Send EPUBs straight to Readest': 'Manda gli EPUB direttamente a Readest',
+  'Without the Share menu. If Readest isn\'t installed, the Share menu opens as before': 'Senza il menu Condividi. Se Readest non è installato, si apre il menu Condividi come prima',
+  'Weekly automatic backup': 'Copia di sicurezza automatica ogni settimana',
+  'A copy of your library in Documents › AO3 Covers › Backup, keeping the last 3': 'Una copia della libreria in Documenti › AO3 Covers › Backup, tenendo le ultime 3',
+  'Check AO3 by itself when I open the app': 'Controlla AO3 da sola quando apro l’app',
+  'If the last check was more than 3 days ago. Keep the app open while it checks': 'Se l’ultimo controllo è di più di 3 giorni fa. Tieni l’app aperta mentre controlla',
+  'Tell me about new chapters even when the app is closed': 'Avvisami dei capitoli nuovi anche ad app chiusa',
+  'Once a day Android looks at your unfinished fics on AO3 (slowly, without your account) and sends a notification':
+    'Una volta al giorno Android guarda su AO3 le tue fanfic non complete (piano, senza il tuo account) e ti manda una notifica',
+  'Notifications are off for AO3 Covers in Android settings, so I can\'t tell you about new chapters.':
+    'Le notifiche di AO3 Covers sono spente nelle impostazioni di Android, quindi non posso avvisarti dei capitoli nuovi.',
+  'Same design as the other parts of this series. To change it, tap “Change design”.': 'Stesso design delle altre parti di questa serie. Per cambiarlo, tocca “Cambia design”.',
+  // foto da un link
+  'Paste a photo or link': 'Incolla una foto o un link',
+  'There\'s no photo or photo link to paste: long-press a photo and tap “Copy image” (or copy its link), then try again.':
+    'Non c’è una foto o un link da incollare: tieni premuta una foto e tocca “Copia immagine” (o copia il suo link), poi riprova.',
+  'Downloading the photo from the link…': 'Scarico la foto dal link…',
+  'I couldn\'t find a photo at that link: open the photo itself and copy its link, or save it and use “Use my own photo”.':
+    'Non trovo una foto a quel link: apri la foto da sola e copia il suo link, oppure salvala e usa “Usa una mia foto”.',
+  'I couldn\'t download that photo (are you offline?).': 'Non sono riuscita a scaricare quella foto (sei offline?).',
+  'This website doesn\'t let the browser download its photos: save the photo and use “Use my own photo” (the Android app can download it).':
+    'Questo sito non lascia scaricare le sue foto dal browser: salva la foto e usa “Usa una mia foto” (l’app Android invece ci riesce).',
+  // statistiche nel tempo
+  'Reading over time': 'La lettura nel tempo', 'Days in a row': 'Giorni di fila', 'Reading days this month': 'Giorni di lettura questo mese',
+  'Days to finish a fic (typical)': 'Giorni per finire una fanfic (di solito)', 'Words read, month by month': 'Parole lette, mese per mese',
+  'Authors you finished most': 'Autori che hai finito di più',
+  'These count from when this was added to the app: when you mark a fic Reading or Completed, or move the chapter you read up to.':
+    'Si contano da quando c’è questa funzione nell’app: quando segni una fanfic “In lettura” o “Finita”, o sposti il capitolo a cui sei arrivata.',
   // ricerca foto e personalizzazioni della copertina
   'Same shoot': 'Stesso servizio', 'Show more photos': 'Mostra altre foto', 'Paste a photo': 'Incolla una foto',
   'Newest photos first. Use the buttons above to switch between photos from the same shoot, each member and the group. Scroll and tap the one you like.':
@@ -283,7 +360,9 @@ const PAT = [
   [/^Adding (\d+) of (\d+)…$/, 'Aggiungo $1 di $2…'],
   [/^Added (\d+) books?( \((\d+) series\))?\.( Couldn't read: (.+)\.)?$/, m => `${m[1] === '1' ? 'Aggiunto 1 libro' : `Aggiunti ${m[1]} libri`}${m[3] ? ` (${m[3]} serie)` : ''}.${m[5] ? ` Impossibile leggere: ${m[5]}.` : ''}`],
   [/^(Added|Saved the link|Added from AO3): “(.+)”\.$/, m => `${{ Added: 'Aggiunta', 'Saved the link': 'Link salvato', 'Added from AO3': 'Aggiunta da AO3' }[m[1]]}: “${m[2]}”.`],
-  [/^(.+) \(series, (\d+) fics\)$/, '$1 (serie, $2 fanfic)']
+  [/^(.+) \(series, (\d+) fics\)$/, '$1 (serie, $2 fanfic)'],
+  [/^Filters · (\d+)$/, 'Filtri · $1'],
+  [/^Downloading from AO3… (\d+) of (\d+)$/, 'Scarico da AO3… $1 di $2']
 ];
 
 let lang = 'en';

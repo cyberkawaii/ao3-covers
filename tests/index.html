@@ -18,11 +18,18 @@
 </style>
 <script>
   // AO3 finto: l'app Android legge AO3 con questo componente; qui risponde con pagine inventate
-  window.__ao3 = {};
-  window.__reqs = [];
+  window.__ao3 = {};        // pagine viste senza account
+  window.__ao3auth = {};    // pagine viste con l'accesso (finto) ad AO3
+  window.__reqs = []; window.__authReqs = [];
   window.Capacitor = {
-    isNativePlatform: () => false,
-    Plugins: { CapacitorHttp: { request: async ({ url }) => { __reqs.push(url); return __ao3[url] || { status: 503, data: '' }; } } }
+    isNativePlatform: () => true,
+    Plugins: {
+      CapacitorHttp: { request: async ({ url }) => { __reqs.push(url); return __ao3[url] || { status: 503, data: '' }; } },
+      Ao3Account: {
+        status: async () => ({ loggedIn: true, username: 'TestUser' }),
+        fetch: async ({ url }) => { __authReqs.push(url); return __ao3auth[url] || { status: 404, data: '' }; }
+      }
+    }
   };
 </script>
 </head>

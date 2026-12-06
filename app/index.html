@@ -139,6 +139,8 @@ select{padding:0 12px;flex:1 1 220px;max-width:100%}
 .tag.soft{background:var(--field);color:var(--soft);border:1px solid var(--line)}
 .tag.warn{background:var(--danger);color:#fff}
 small.warn{display:block;color:var(--danger);font-weight:600}
+.notice.hint{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.notice.hint button{flex:none}
 .gold{color:var(--gold)}
 
 /* libreria */
@@ -231,6 +233,17 @@ small.warn{display:block;color:var(--danger);font-weight:600}
 .sheet button:hover,.sheet .btn:hover{background:var(--field)}
 .sheet .ico{color:var(--acc2)}
 .sheet small{display:block;font-size:13px;color:var(--soft);font-weight:400}
+/* menu con scelte (filtri, scelta a caso): le scelte restano "pillole" affiancate */
+.sheet{max-height:88vh;overflow-y:auto}
+.sheet .ctl{margin:0 4px 12px}
+.sheet .ctl>span{display:block;font:600 13px var(--ui);color:var(--soft);margin:0 6px 6px}
+.sheet .chips button{display:inline-flex;width:auto;min-height:38px;font-size:14px;padding:0 14px;gap:6px;border:1px solid var(--line);border-radius:999px;background:var(--card);justify-content:center}
+.sheet .chips button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.sheet .row{gap:8px;padding:0 4px}
+.sheet .row button{width:auto;flex:1;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:999px}
+.sheet .row button.main{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.sheet .row button:disabled{opacity:.45}
+.sheet .note,.sheet .status{margin-left:8px;margin-right:8px}
 
 /* guida */
 #guideLang button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
@@ -276,7 +289,10 @@ small.warn{display:block;color:var(--danger);font-weight:600}
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/><path d="M14 3v7l-2-1.5L10 10V3"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></symbol><path d="M12 16V4M7 8.5l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 8.5l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></symbol>
 </svg>
 <header class="appbar">
   <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor" opacity=".16"/><rect x="9" y="6" width="20" height="28" rx="2.5" fill="#fff"/><rect x="9" y="6" width="4" height="28" rx="1.5" fill="#dcd0d0"/><path d="M21 6h6v12l-3-2.4-3 2.4z" fill="var(--acc)"/><path d="M16 25h9M16 28.5h6" stroke="var(--acc)" stroke-width="1.6" stroke-linecap="round"/><path d="M31.5 24.5l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z" fill="#fff"/></svg>
@@ -311,6 +327,11 @@ small.warn{display:block;color:var(--danger);font-weight:600}
       <label class="opt"><input type="checkbox" id="o-notesAtEnd"><span>Move the author's opening notes to the end of the book<small>Otherwise they stay on the info page at the start</small></span></label>
       <label class="opt"><input type="checkbox" id="o-embedImages"><span>Put the fic's images inside the book<small>Images in AO3 HTML are links to other sites, so they don't show on the Xteink without internet. This downloads them into the EPUB. Only the sites hosting the images are contacted; your fic never leaves the phone.</small></span></label>
       <label class="opt"><input type="checkbox" id="o-autoUpdate"><span>Update recognized fics straight away<small>When a fic already has a cover (for example a WIP with new chapters), the new EPUB is made with the same cover, without asking</small></span></label>
+      <label class="opt"><input type="checkbox" id="o-badgeShip"><span>Ship name on the cover<small>The name in the “Ship name” box when you choose the photo (for example Minsung), as a small label like the rating</small></span></label>
+      <label class="opt" data-native hidden><input type="checkbox" id="o-sendReadest"><span>Send EPUBs straight to Readest<small>Without the Share menu. If Readest isn't installed, the Share menu opens as before</small></span></label>
+      <label class="opt" data-native hidden><input type="checkbox" id="o-autoBackup"><span>Weekly automatic backup<small>A copy of your library in Documents › AO3 Covers › Backup, keeping the last 3</small></span></label>
+      <label class="opt" data-native hidden><input type="checkbox" id="o-autoCheck"><span>Check AO3 by itself when I open the app<small>If the last check was more than 3 days ago. Keep the app open while it checks</small></span></label>
+      <label class="opt" data-native hidden><input type="checkbox" id="o-notify"><span>Tell me about new chapters even when the app is closed<small>Once a day Android looks at your unfinished fics on AO3 (slowly, without your account) and sends a notification</small></span></label>
       <label class="opt"><input type="checkbox" id="o-mergeSeries"><span>Merge the parts of a series into one book<small>When you pick several parts of the same series together. To add a new part to a series book you already made, pick that EPUB together with the new part's HTML: this always works, even with this option off.</small></span></label>
     </div>
     <div class="card">
@@ -352,7 +373,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
       <div class="row" id="photoMoreRow" hidden style="margin:-6px 0 12px"><button id="photoMore">Show more photos</button></div>
       <div class="row">
         <label class="btn">Use my own photo<input type="file" id="userPhotoIn" accept="image/*"></label>
-        <button id="pastePhoto" hidden>Paste a photo</button>
+        <button id="pastePhoto" hidden>Paste a photo or link</button>
         <a class="btn" id="pinLink" target="_blank" rel="noopener">Search Pinterest</a>
         <a class="btn" id="xLink" target="_blank" rel="noopener">Search X</a>
       </div>
@@ -369,7 +390,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
         <div class="row" id="photoMoreRow2" hidden style="margin:-6px 0 12px"><button id="photoMore2">Show more photos</button></div>
         <div class="row">
           <label class="btn">Use my own photo<input type="file" id="userPhotoIn2" accept="image/*"></label>
-          <button id="pastePhoto2" hidden>Paste a photo</button>
+          <button id="pastePhoto2" hidden>Paste a photo or link</button>
           <a class="btn" id="pinLink2" target="_blank" rel="noopener">Search Pinterest</a>
           <a class="btn" id="xLink2" target="_blank" rel="noopener">Search X</a>
         </div>
@@ -413,6 +434,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
         <p id="doneName" translate="no"></p>
         <p class="note" id="doneWeb" data-i18n>In the download notification tap <b>Open</b> and choose <b>Readest</b>. Readest then syncs it to the Xteink as usual.</p>
         <p class="note" id="doneNative" data-i18n hidden>It's saved in <b>Documents › AO3 Covers</b>. In the menu that opens choose <b>Readest</b> (or tap <b>Download again</b> to open the menu again).</p>
+        <p class="note" id="doneReadest" data-i18n hidden>It's saved in <b>Documents › AO3 Covers</b> and sent to <b>Readest</b>. To send it somewhere else, tap <b>Download again</b>.</p>
         <p class="notice" id="doneSave" hidden></p>
         <p class="note" id="doneImages" hidden></p>
         <div class="row" style="justify-content:center;margin-top:14px"><button id="againBtn">Download again</button><button id="shareBtn" hidden>Share</button><button class="main" id="nextBtn">Next</button></div>
@@ -423,8 +445,9 @@ small.warn{display:block;color:var(--danger);font-weight:600}
       <h2>All done</h2>
       <p class="note" style="margin-top:0" id="summaryLead"></p>
       <ul class="summary" id="summaryList"></ul>
-      <p class="note" data-i18n>They're in your downloads. Open each one from the notification or from the Files app, and choose <b>Readest</b>.</p>
-      <div class="row" style="margin-top:14px"><button class="main" id="summaryHome">Make more covers</button></div>
+      <p class="note" id="summaryWeb" data-i18n>They're in your downloads. Open each one from the notification or from the Files app, and choose <b>Readest</b>.</p>
+      <p class="note" id="summaryNative" data-i18n hidden>They're saved in <b>Documents › AO3 Covers</b>. Send them all to Readest with the button below, or one at a time with <b>Download</b>.</p>
+      <div class="row" style="margin-top:14px"><button class="main" id="summaryReadest" hidden>Send them all to Readest</button><button id="summaryHome">Make more covers</button></div>
     </div>
   </section>
 
@@ -435,6 +458,8 @@ small.warn{display:block;color:var(--danger);font-weight:600}
       <div class="row" id="libPasteBox" hidden style="margin-bottom:6px"><input type="text" id="libPasteIn" placeholder="Paste a fic's AO3 link (or what the bookmark copied)" autocomplete="off"><button class="main" id="libPasteAdd">Add</button></div>
       <p class="status" id="libImportStatus" aria-live="polite" style="margin-top:0"></p>
       <div class="row" style="margin:0 0 8px"><button id="libCheckStop" hidden>Stop the check</button></div>
+      <div class="notice row hint" id="libUpdateRow" hidden></div>
+      <div class="notice row hint" id="libCheckHint" hidden></div>
       <div class="searchbox"><svg class="ico s" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="libSearch" placeholder="Search title, author, ship, any tag, your notes…" aria-label="Search the library"></div>
       <div class="chips" id="libStatus"></div>
       <div class="row" id="libListTools" hidden style="margin:2px 0 6px"></div>
@@ -445,6 +470,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
           <option value="title">Title</option><option value="author">Author</option>
           <option value="words">Longest first</option><option value="stars">Your rating</option>
         </select>
+        <button class="ghost" id="libFilterBtn" aria-pressed="false"><svg class="ico s" aria-hidden="true"><use href="#i-filter"/></svg><span>Filters</span></button>
         <button class="ghost" id="libRandomBtn"><svg class="ico s" aria-hidden="true"><use href="#i-shuffle"/></svg><span>Random pick</span></button>
       </div>
       <div class="adjust" id="libHideBox" hidden>
@@ -454,7 +480,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
         <div class="chips wrap" id="libHideChips" style="margin-top:8px"></div>
       </div>
       <p class="note" id="libHideNote" hidden style="margin:2px 0 6px"></p>
-      <p class="notice" id="libWipNote" data-i18n hidden>Fics and series that aren't complete yet. Tap <b>AO3</b> to check for new chapters. When there are some, download the fic again from AO3 and open it in the app: the library updates it and marks it “new chapters”.</p>
+      <p class="notice" id="libWipNote" data-i18n hidden>Fics and series that aren't complete yet. In the Android app, <b>Check AO3 for updates</b> (three dots) finds new chapters and <b>Update them</b> remakes their EPUBs. On the website, download the fic again from AO3 and open it in the app.</p>
       <ul class="lib" id="libList"></ul>
       <p class="note" id="libEmpty" hidden></p>
       <div class="selbar" id="libSelBar" hidden></div>
@@ -481,10 +507,31 @@ small.warn{display:block;color:var(--danger);font-weight:600}
   <div class="sheet" id="sheetTools" role="dialog" aria-label="Library tools">
     <div class="grab"></div><h3>Library tools</h3>
     <button id="libCheckBtn" hidden><svg class="ico"><use href="#i-refresh"/></svg><span>Check AO3 for updates<small>New chapters, new fics in series, fics deleted or hidden. Slowly, so AO3 isn't bothered</small></span></button>
+    <button id="ao3LoginBtn" hidden><svg class="ico"><use href="#i-user"/></svg><span id="ao3LoginTxt">Log in to AO3</span></button>
+    <button id="ao3ImportBtn" hidden><svg class="ico"><use href="#i-upload"/></svg><span>Import from AO3<small>Your bookmarks, Marked for Later, history or subscriptions</small></span></button>
     <button id="libSelBtn" aria-pressed="false"><svg class="ico"><use href="#i-check"/></svg><span>Select several<small>Change status, lists or queue of many fics at once</small></span></button>
     <button id="libShareBtn"><svg class="ico"><use href="#i-share"/></svg><span>Share this list<small>The fics you see now, as text for a chat</small></span></button>
     <button id="libHideBtn"><svg class="ico"><use href="#i-eyeoff"/></svg><span>Hide tags<small>Fics with these tags won't show</small></span></button>
     <button id="libExportBtn"><svg class="ico"><use href="#i-down"/></svg><span>Export spreadsheet<small>The whole library, for Excel or Google Sheets</small></span></button>
+  </div>
+  <div class="sheet" id="sheetImport" role="dialog" aria-label="Import from AO3">
+    <div class="grab"></div><h3>Import from AO3</h3>
+    <p class="note" style="margin:0 0 8px">One page every few seconds, so AO3 isn't bothered. The fics also go in a list with the same name. Keep the app open.</p>
+    <button data-import="bookmarks"><svg class="ico"><use href="#i-book"/></svg><span>Your bookmarks</span></button>
+    <button data-import="later"><svg class="ico"><use href="#i-book"/></svg><span>Marked for Later</span></button>
+    <button data-import="subscriptions"><svg class="ico"><use href="#i-book"/></svg><span>Subscriptions<small>Fics and series you subscribed to (as links: “Check AO3 for updates” fills in the details)</small></span></button>
+    <button data-import="history"><svg class="ico"><use href="#i-book"/></svg><span>History<small>Every fic you opened on AO3: it can be long</small></span></button>
+  </div>
+  <div class="sheet stay" id="sheetFilters" role="dialog" aria-label="Filters">
+    <div class="grab"></div><h3>Filters</h3>
+    <div id="libFilterBox"></div>
+    <div class="row" style="margin-top:8px"><button id="libFilterClear">Clear filters</button><button class="main" data-close-sheet>Done</button></div>
+  </div>
+  <div class="sheet stay" id="sheetRandom" role="dialog" aria-label="Random pick">
+    <div class="grab"></div><h3>What should I read now?</h3>
+    <div id="libRandomBox"></div>
+    <p class="status" id="libRandomNote" aria-live="polite"></p>
+    <div class="row" style="margin-top:8px"><button class="main" id="libRandomGo">Pick one</button><button data-close-sheet>Cancel</button></div>
   </div>
 
   <section id="guide" hidden><!-- la guida è in guide.html: si carica quando apri la scheda --></section>
