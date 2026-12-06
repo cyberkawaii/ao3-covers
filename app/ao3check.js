@@ -40,13 +40,20 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
   // Prima le serie: la pagina di una serie dice già come stanno tutte le sue fanfic, che così non si
   // chiedono ad AO3 un'altra volta. Poi le fanfic non complete e quelle salvate solo come link, poi le altre
   // (per avere i dati aggiornati e sapere se ci sono ancora).
-  const allWorks = lib().filter(e => e.kind !== 'series' && e.workId && (!only || only.includes(e.workId)));
-  const allSeries = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url));
-  if (!allSeries.length && !allWorks.length) { st.textContent = tr('There\'s nothing from AO3 to check in your library.'); return; }
+  // Solo quello che l'autore non ha ancora finito (e le voci salvate solo come link, che non hanno ancora i dati):
+  // le fanfic e le serie complete non cambiano più, e chiederle ad AO3 renderebbe il controllo lunghissimo.
+  const wip = e => e.complete === false || e.stub;
+  const allWorks = lib().filter(e => e.kind !== 'series' && e.workId && (only ? only.includes(e.workId) : wip(e)));
+  // una serie: finché l'autore non la segna come completa su AO3 possono arrivare fanfic nuove
+  const allSeries = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url) && (e.stub || e.seriesDone !== true));
+  if (!allSeries.length && !allWorks.length) {
+    st.textContent = lib().some(e => e.workId || seriesNum(e.url)) ? tr('All your fics are complete: nothing to check.') : tr('There\'s nothing from AO3 to check in your library.');
+    return;
+  }
   const todo = e => !(since && e.checked >= since);
   const works = allWorks.filter(todo), series = allSeries.filter(todo);
-  const wip = e => e.complete === false || e.stub;
   const queue = [...works.filter(wip), ...works.filter(e => !wip(e))];
+
   checking = { stop: false };
   stop.hidden = false;
   keepAwake(true);

@@ -23,7 +23,7 @@ if(d){}else if(/archiveofourown/.test(L.hostname)&&w){
   var name=P.seriesName();
   var works=P.blurbs().map(function(li,i){return P.blurb(li,name,'https://archiveofourown.org/series/'+se[1],i+1);}).filter(Boolean);
   if(!works.length){alert('AO3 Covers: I can\'t see the fics in this series.');return;}
-  d={k:'s',name:name,url:'https://archiveofourown.org/series/'+se[1],works:works};
+  d={k:'s',name:name,url:'https://archiveofourown.org/series/'+se[1],works:works,done:P.seriesDone()};
 }else if(/archiveofourown/.test(L.hostname)){
   var lp=P.listPage();
   var from=/\/bookmarks/.test(L.pathname)?'bookmarks':/\/readings/.test(L.pathname)?(/to-read/.test(L.search)?'later':'history'):/\/subscriptions/.test(L.pathname)?'subscriptions':'';

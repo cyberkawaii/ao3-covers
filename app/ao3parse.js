@@ -90,6 +90,10 @@ export function ao3Parse(D) {
     text: function (s) { return T(O(s)); },
     blurbs: function () { return Q('li.work.blurb'); },
     seriesName: function () { return T(O('h2.heading')); },
+    seriesDone: function () {
+      var dt = Q('dl.series dt').filter(function (x) { return /^Complete/.test(T(x)); })[0];
+      return dt && dt.nextElementSibling ? /^Yes/i.test(T(dt.nextElementSibling)) : null;
+    },
     hasNextPage: function () { return !!O('ol.pagination li.next a[href]'); }
   };
 }

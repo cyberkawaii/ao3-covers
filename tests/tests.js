@@ -282,16 +282,15 @@ await test('Controllo aggiornamenti: serie prima, niente pagine doppie, capitoli
   // nella memoria ci sono anche le voci delle prove precedenti: per questa prova contano solo queste
   for (const [k] of await S.all('kv')) if (k.startsWith('lib:') && !/99999950|99999960/.test(k)) await S.del('kv', k);
   await L.reloadLibrary();
-  // le fanfic fuori dalle serie si chiedono tutte insieme alla ricerca di AO3: la 603 c'è, la 604 no (eliminata)
-  __ao3[A.searchUrl(['999999603', '999999604'])] = { status: 200, data: searchPage(blurb1('999999603', '4/?', 'Mock Three')) };
-  __ao3[Wk('999999604') + '?view_adult=true'] = { status: 404, data: '' };
+  // le fanfic non complete fuori dalle serie si chiedono insieme alla ricerca di AO3; la 604 è completa: non si chiede
+  __ao3[A.searchUrl(['999999603'])] = { status: 200, data: searchPage(blurb1('999999603', '4/?', 'Mock Three')) };
   __reqs.length = 0;
   let res = null;
   await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: r => { res = r; } });
-  same(__reqs.filter(u => /99999950|99999960/.test(u)), [U('999999501') + '?page=1', A.searchUrl(['999999603', '999999604']), Wk('999999604') + '?view_adult=true'], 'pagine chieste ad AO3');
-  same([res.chapters, res.gone, res.fails], [2, ['Mock 999999604'], 0], 'risultato');
+  same(__reqs.filter(u => /99999950|99999960/.test(u)), [U('999999501') + '?page=1', A.searchUrl(['999999603'])], 'pagine chieste ad AO3');
+  same([res.chapters, res.gone, res.fails], [2, [], 0], 'risultato');
   const g = async id => { const x = await S.get('kv', 'lib:' + id); return [x.chaptersDone, !!x.newChapters, x.gone || '']; };
-  same([await g('w999999601'), await g('w999999603'), await g('w999999604')], [[3, true, ''], [4, true, ''], [1, false, 'deleted']], 'voci dopo il controllo');
+  same([await g('w999999601'), await g('w999999603'), await g('w999999604')], [[3, true, ''], [4, true, ''], [1, false, '']], 'voci dopo il controllo');
 });
 // solo queste voci in libreria (le altre si tolgono), poi il controllo: { res, halted, reqs }
 const checkOnly = async (entries, opts = {}) => {
@@ -335,6 +334,19 @@ await test('Controllo aggiornamenti: senza rete si ferma subito (non va avanti p
   const { halted, reqs } = await checkOnly(ids.map(id => wEntry(id, { chaptersDone: 1 })));
   same([halted, reqs.length], [true, 4], 'fermo dopo 4 tentativi');
   check(/AO3/.test(document.getElementById('libImportStatus').textContent), 'manca il messaggio');
+});
+await test('Controllo aggiornamenti: solo fanfic non complete e serie non segnate come complete dall\'autore', async () => {
+  const sid = '999999561', surl = U(sid) + '?page=1';
+  const sPage = done => `<html><body><div id="header"></div><div id="main"><h2 class="heading">Done Series</h2><dl class="series meta group"><dd><dl class="stats"><dt>Words:</dt><dd>1,000</dd><dt>Complete:</dt><dd>${done}</dd></dl></dd></dl><ul class="series work index group">${blurb('999999562', '1/1', 'In Series', 1).replace(/999999501/g, sid)}</ul></div></body></html>`;
+  __ao3[surl] = { status: 200, data: sPage('Yes') };
+  const series = { id: 's:' + sid, kind: 'series', title: 'Done Series', url: U(sid), authors: ['TestAuthor'], works: [{ id: 'w999999562' }], status: 'Reading', stars: 0, note: '', added: 1, thumb: '', complete: true, chaptersDone: 1, chaptersTotal: '1' };
+  const first = await checkOnly([series, wEntry('999999562', { partOf: 's:' + sid, chaptersDone: 1, chaptersTotal: '1', complete: true }), wEntry('999999563', { chaptersDone: 1, chaptersTotal: '1', complete: true })]);
+  same(first.reqs, [surl], 'prima volta: la serie (non si sa ancora se è completa), niente fanfic complete');
+  same((await S.get('kv', 'lib:s:' + sid)).seriesDone, true, 'serie segnata come completa');
+  __reqs.length = 0;
+  await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: () => {} });
+  same(__reqs, [], 'seconda volta: niente da chiedere ad AO3');
+  check(/complete/i.test(document.getElementById('libImportStatus').textContent), 'manca il messaggio "tutte complete"');
 });
 await test('Controllo aggiornamenti: AO3 chiede di rallentare → aspetta quanto dice AO3 (con il conto alla rovescia), poi continua', async () => {
   const id = '999999661', url = A.searchUrl([id]);

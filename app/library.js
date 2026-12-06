@@ -100,6 +100,8 @@ export async function saveSeries(series, metas, thumbSrc) {
     }))
   };
   info.ratingShort = ratingShort(info.rating);
+  // la serie è segnata come completa dall'autore su AO3 (true/false; se non si sa resta quello di prima)
+  info.seriesDone = typeof series.done === 'boolean' ? series.done : (old?.seriesDone ?? null);
   for (const f of TAG_FIELDS) if (f !== 'rating') info[f] = f === 'language' ? (metas[0].language || '') : uniq(f);
   const e = old ? { ...old, ...info } : { ...info, ...yourDefaults() };
   if (old && !old.stub && metas.length > (old.works?.length || 0)) e.newChapters = true;
@@ -970,7 +972,7 @@ export async function importAo3(d) {
   });
   if (d.k === 's' && Array.isArray(d.works)) {
     const works = d.works.slice(0, 500).map(meta);
-    return { id: await saveSeries({ name: s(d.name) || works[0]?.series?.name || 'Series', url: absAo3(s(d.url)) }, works), title: s(d.name), series: true };
+    return { id: await saveSeries({ name: s(d.name) || works[0]?.series?.name || 'Series', url: absAo3(s(d.url)), done: typeof d.done === 'boolean' ? d.done : null }, works), title: s(d.name), series: true };
   }
   if (d.k === 'l') {
     // un elenco di AO3 (segnalibri, da leggere, cronologia, abbonamenti…): tutte le fanfic della pagina,

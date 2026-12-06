@@ -72,20 +72,21 @@ export async function downloadWork(workId) {
 export async function seriesData(seriesId, pause = 3000) {
   const surl = `${AO3}/series/${seriesId}`;
   const works = [];
-  let name = '', auth = false;
+  let name = '', auth = false, done = null;
   for (let n = 1; n <= 15; n++) {
     let p = await page(`${surl}?page=${n}`, auth);
     if (n === 1) {
       name = p.seriesName();
       if (!name && failKind(p) === 'login' && await loggedIn()) { auth = true; p = await page(`${surl}?page=1`, true); name = p.seriesName(); }
       if (!name) throw new Error(failKind(p));
+      done = p.seriesDone();   // l'autore l'ha segnata come completa su AO3? (null = non si sa)
     }
     const items = p.blurbs();
     items.forEach(li => { const b = p.blurb(li, name, surl, works.length + 1); if (b) works.push(b); });
     if (!items.length || !p.hasNextPage()) break;
     await new Promise(r => setTimeout(r, pause));   // senza fretta: AO3 rallenta chi chiede troppe pagine
   }
-  return { k: 's', name, url: surl, works };
+  return { k: 's', name, url: surl, works, done };
 }
 
 // Legge una fanfic o una serie da un link. Errori: 'login' (visibile solo con un account AO3), 'notfound', o di rete.
