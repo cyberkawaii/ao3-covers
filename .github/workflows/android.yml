@@ -4,7 +4,8 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    # main: versione vera (pubblicata). prova/...: solo una prova di costruzione, non pubblicata
+    branches: [main, 'prova/**']
     paths: ['app/**', 'android/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
   workflow_dispatch:
 
@@ -50,6 +51,7 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Publish the APK
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           V: 1.0.${{ github.run_number }}

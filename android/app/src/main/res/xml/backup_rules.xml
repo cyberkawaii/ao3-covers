@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup di Android (fino ad Android 11): la libreria sì, l'accesso ad AO3 no -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="ao3account.xml" />
+    <exclude domain="root" path="app_webview/Default/Cookies" />
+    <exclude domain="root" path="app_webview/Default/Cookies-journal" />
+</full-backup-content>

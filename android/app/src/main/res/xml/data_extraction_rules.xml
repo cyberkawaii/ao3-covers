@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup di Android (dalla 12 in poi) e passaggio a un telefono nuovo: la libreria sì, l'accesso ad AO3 no -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="ao3account.xml" />
+        <exclude domain="root" path="app_webview/Default/Cookies" />
+        <exclude domain="root" path="app_webview/Default/Cookies-journal" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ao3account.xml" />
+        <exclude domain="root" path="app_webview/Default/Cookies" />
+        <exclude domain="root" path="app_webview/Default/Cookies-journal" />
+    </device-transfer>
+</data-extraction-rules>

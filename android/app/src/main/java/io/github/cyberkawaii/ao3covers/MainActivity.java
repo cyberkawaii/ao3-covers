@@ -10,6 +10,10 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // riceve link e file da "Condividi" e da "Apri con"
         registerPlugin(ShareInPlugin.class);
+        // accesso ad AO3, invio diretto a Readest, notifiche dei capitoli nuovi
+        registerPlugin(Ao3AccountPlugin.class);
+        registerPlugin(SendToPlugin.class);
+        registerPlugin(WatchPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
