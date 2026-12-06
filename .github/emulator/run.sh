@@ -1,6 +1,6 @@
 #!/bin/bash
-# Sull'emulatore: installa l'APK, lo apre, lo riempie con una libreria grande (dati inventati, vedi seed.mjs),
-# lo riapre e aspetta il backup automatico. Fallisce se l'app si chiude da sola.
+# Sull'emulatore: installa l'APK e lo apre. Con SEED_MB > 0 lo riempie anche con una libreria grande
+# (dati inventati, vedi seed.mjs), lo riapre e aspetta il backup automatico. Fallisce se l'app si chiude da sola.
 set -u
 PKG=io.github.cyberkawaii.ao3covers
 APK=android/app/build/outputs/apk/release/app-release.apk
@@ -22,6 +22,15 @@ sleep 20
 P=$(pid)
 echo "Process after opening: '$P'"
 if [ -z "$P" ]; then echo "RESULT: the app closed right after opening"; report; exit 1; fi
+
+# SEED_MB=0: basta che si apra e resti aperta (la prova fatta prima di ogni versione)
+if [ "$MB" = "0" ]; then
+  sleep 15
+  [ -n "$(pid)" ] || { echo "RESULT: the app closed by itself after opening"; report; exit 1; }
+  echo "RESULT: OK, the app opens and stays open"
+  report
+  exit 0
+fi
 
 SOCK=$(adb shell cat /proc/net/unix | grep -o "webview_devtools_remote_$P" | head -1)
 echo "DevTools socket: '$SOCK'"

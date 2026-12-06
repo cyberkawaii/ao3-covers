@@ -43,11 +43,17 @@ export const clear = store => tx(store, 'readwrite', s => { s.clear(); });
 
 const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
 
+// Lo stesso file di sempre, ma costruito una foto alla volta: con tante foto un testo unico gigante
+// riempirebbe la memoria del telefono.
 export async function exportBackup() {
   const kv = await all('kv');
-  const photos = [];
-  for (const [k, b] of await all('photos')) photos.push([k, await blobToDataUrl(b)]);
-  return new Blob([JSON.stringify({ app: 'copertine', version: 1, date: new Date().toISOString(), kv, photos })], { type: 'application/json' });
+  let out = new Blob([`{"app":"copertine","version":1,"date":${JSON.stringify(new Date().toISOString())},"kv":${JSON.stringify(kv)},"photos":[`]);
+  let sep = '';
+  for (const [k, b] of await all('photos')) {
+    out = new Blob([out, sep + JSON.stringify([k, await blobToDataUrl(b)])]);
+    sep = ',';
+  }
+  return new Blob([out, ']}'], { type: 'application/json' });
 }
 export async function importBackup(file) {
   const data = JSON.parse(await file.text());

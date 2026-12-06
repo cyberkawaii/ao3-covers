@@ -29,7 +29,13 @@ public class SendToPlugin extends Plugin {
     public void isInstalled(PluginCall call) {
         String pkg = call.getString("package", "");
         JSObject r = new JSObject();
-        r.put("installed", !pkg.isEmpty() && getContext().getPackageManager().getLaunchIntentForPackage(pkg) != null);
+        boolean ok;
+        try {
+            ok = !pkg.isEmpty() && getContext().getPackageManager().getLaunchIntentForPackage(pkg) != null;
+        } catch (Exception e) {
+            ok = false;
+        }
+        r.put("installed", ok);
         call.resolve(r);
     }
 

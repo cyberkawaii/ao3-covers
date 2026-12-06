@@ -8,6 +8,7 @@ import * as C from '../app/covers.js';
 import * as B from '../app/bookmarklet.js';
 import * as CK from '../app/ao3check.js';
 import * as ST from '../app/stats.js';
+import * as N from '../app/native.js';
 import { setLang, tr } from '../app/i18n.js';
 
 /* ---------- piccolo banco di prova ---------- */
@@ -189,6 +190,40 @@ await test('Fanfic salvata solo come link: i dati arrivano, le tue scelte restan
   await L.importAo3({ k: 'w', title: 'Real Title', authors: ['Someone'], url: Wk('999999161'), workId: '999999161', chaptersDone: 3, chaptersTotal: '5', relationships: ['X/Y'] });
   const x = await S.get('kv', 'lib:w999999161');
   same([x.title, x.stub, x.status, x.note, x.chaptersDone, x.complete], ['Real Title', false, 'On Hold', 'aspetto', 3, false], 'fanfic completata');
+});
+
+group('Backup');
+await test('Backup costruito una foto alla volta: file valido, si ripristina tutto', async () => {
+  await wipe();
+  same(JSON.parse(await (await S.exportBackup()).text()).photos, [], 'senza foto');
+  await S.put('kv', 'lib:w999999171', { id: 'w999999171', title: 'Backup fic', authors: ['B'], workId: '999999171', status: 'Reading', added: 1 });
+  const p1 = await jpeg('#c33'), p2 = await jpeg('#3c3');
+  await S.put('photos', 'test:a', p1); await S.put('photos', 'test:b', p2);
+  const blob = await S.exportBackup();
+  const data = JSON.parse(await blob.text());
+  same([data.app, data.version, data.kv.some(([k]) => k === 'lib:w999999171'), data.photos.map(p => p[0]), data.photos.every(p => p[1].startsWith('data:image/jpeg;base64,'))],
+    ['copertine', 1, true, ['test:a', 'test:b'], true], 'contenuto');
+  await wipe();
+  const r = await S.importBackup(new File([blob], 'backup.json'));
+  same([r.foto, (await S.get('kv', 'lib:w999999171')).title, (await S.get('photos', 'test:b')).size], [2, 'Backup fic', p2.size], 'ripristinato');
+  await wipe();
+});
+await test('File grandi verso Android a pezzi da 3 MB, senza perdere un byte', async () => {
+  const bytes = new Uint8Array(7 * 1024 * 1024 + 5);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31 + 7) & 255;
+  const calls = [], parts = [];
+  const fs = {
+    writeFile: async o => { calls.push('write:' + o.directory); parts.push(o.data); return { uri: 'file:///fake/b.bin' }; },
+    appendFile: async o => { calls.push('append'); parts.push(o.data); }
+  };
+  const uri = await N.writeBlob(fs, 'AO3 Covers/b.bin', 'DOCUMENTS', new Blob([bytes]));
+  const bin = parts.map(p => atob(p)).join('');
+  let ok = bin.length === bytes.length;
+  for (let i = 0; ok && i < bytes.length; i++) ok = bin.charCodeAt(i) === bytes[i];
+  same([uri, calls, ok], ['file:///fake/b.bin', ['write:DOCUMENTS', 'append', 'append'], true], 'pezzi');
+  calls.length = 0; parts.length = 0;
+  await N.writeBlob(fs, 'vuoto.txt', 'CACHE', new Blob([]));
+  same([calls, parts], [['write:CACHE'], ['']], 'file vuoto');
 });
 
 group('Lettura di AO3 (pagine inventate)');

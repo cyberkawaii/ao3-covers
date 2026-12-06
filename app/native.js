@@ -17,14 +17,26 @@ const base64ToBlob = (b64, type = '') => {
   return new Blob([u], { type });
 };
 
+// Un file passa alla parte Android a pezzi da 3 MB: un file grande (per esempio il backup con tutte le foto)
+// in un messaggio solo riempie la memoria e Android chiude l'app.
+const CHUNK = 3 * 1024 * 1024;   // multiplo di 3, così ogni pezzo si converte da solo
+export async function writeBlob(fs, path, directory, blob) {
+  let uri = '';
+  for (let at = 0; at === 0 || at < blob.size; at += CHUNK) {
+    const data = await blobToBase64(blob.slice(at, at + CHUNK));
+    if (at === 0) uri = (await fs.writeFile({ path, data, directory, recursive: true })).uri;
+    else await fs.appendFile({ path, data, directory });
+  }
+  return uri;
+}
+
 // Salva in Documenti/AO3 Covers e apre "Condividi" (per mandarlo a Readest, a Drive…).
 // Restituisce { uri, inDocs }: inDocs = false se è finito solo nella memoria interna dell'app.
 // Il menu "Condividi" si apre senza aspettarlo, così la schermata finale compare subito.
 let docsOk = true;   // diventa false solo se Documenti non si può proprio usare
 export async function saveFile(blob, name, { share = true } = {}) {
   const fs = plug('Filesystem');
-  const data = await blobToBase64(blob);
-  const write = async (path, directory) => (await fs.writeFile({ path, data, directory, recursive: true })).uri;
+  const write = (path, directory) => writeBlob(fs, path, directory, blob);
   let uri = '', inDocs = false;
   if (docsOk) {
     try { uri = await write(`AO3 Covers/${name}`, 'DOCUMENTS'); }
@@ -64,7 +76,7 @@ export async function readestInstalled() {
 // Copia di sicurezza automatica: Documenti › AO3 Covers › Backup, si tengono le ultime 3
 export async function saveBackupFile(blob, name, keep = 3) {
   const fs = plug('Filesystem'), dir = 'AO3 Covers/Backup';
-  await fs.writeFile({ path: `${dir}/${name}`, data: await blobToBase64(blob), directory: 'DOCUMENTS', recursive: true });
+  await writeBlob(fs, `${dir}/${name}`, 'DOCUMENTS', blob);
   try {
     const files = ((await fs.readdir({ path: dir, directory: 'DOCUMENTS' })).files || [])
       .map(f => typeof f === 'string' ? f : f.name).filter(n => /^ao3-covers-backup-.*\.json$/.test(n)).sort();

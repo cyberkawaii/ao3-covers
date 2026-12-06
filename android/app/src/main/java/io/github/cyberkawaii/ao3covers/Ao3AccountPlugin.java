@@ -62,17 +62,24 @@ public class Ao3AccountPlugin extends Plugin {
 
     @PluginMethod
     public void status(PluginCall call) {
-        SharedPreferences p = prefs();
         JSObject r = new JSObject();
-        r.put("loggedIn", !p.getString("cookie", "").isEmpty());
-        r.put("username", p.getString("username", ""));
+        try {
+            SharedPreferences p = prefs();
+            r.put("loggedIn", !p.getString("cookie", "").isEmpty());
+            r.put("username", p.getString("username", ""));
+        } catch (Exception e) {
+            r.put("loggedIn", false);
+            r.put("username", "");
+        }
         call.resolve(r);
     }
 
     @PluginMethod
     public void logout(PluginCall call) {
-        prefs().edit().clear().apply();
-        clearAo3Cookies();
+        try {
+            prefs().edit().clear().apply();
+            clearAo3Cookies();
+        } catch (Exception ignored) { }
         call.resolve();
     }
 

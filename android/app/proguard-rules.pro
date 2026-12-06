@@ -22,3 +22,8 @@
 
 # Il plugin che riceve "Condividi": non va rinominato
 -keep class io.github.cyberkawaii.ao3covers.** { *; }
+
+# WorkManager (notifiche dei capitoli nuovi) apre il suo database e crea i suoi pezzi per nome, all'avvio
+# dell'app. Senza queste righe la riduzione dell'APK li toglie e l'app si chiude appena la apri (1.0.9).
+-keep class * extends androidx.room.RoomDatabase { <init>(...); }
+-keep class androidx.work.** { *; }

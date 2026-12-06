@@ -998,15 +998,18 @@ function wireGuide() {
   if (isNative) {
     // Notifiche ad app chiusa: l'elenco delle fanfic da guardare segue la libreria (e la lingua)
     onLibraryChange(syncWatch); onLangChange(syncWatch); syncWatch();
-    // Copia di sicurezza automatica, una volta a settimana
+    // Copia di sicurezza automatica, una volta a settimana, qualche secondo dopo l'apertura.
+    // La data si segna prima di cominciare: se qualcosa chiudesse l'app a metà, non ripartirebbe a ogni apertura.
     if (opts.autoBackup && hasLib) {
       const last = await store.get('kv', 'lastAutoBackup').catch(() => 0);
-      if (Date.now() - (last || 0) > 7 * 86400000) {
+      if (Date.now() - (last || 0) > 7 * 86400000) setTimeout(async () => {
+        await store.put('kv', 'lastAutoBackup', Date.now()).catch(() => {});
         try {
           await saveBackupFile(await store.exportBackup(), `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`);
-          await store.put('kv', 'lastAutoBackup', Date.now());
-        } catch { /* si riprova la prossima volta */ }
-      }
+        } catch {
+          await store.put('kv', 'lastAutoBackup', last || 0).catch(() => {});   // non riuscita: si riprova alla prossima apertura
+        }
+      }, 8000);
     }
     // La notifica ha trovato capitoli nuovi: si aggiornano quelle fanfic. Oppure il controllo automatico all'apertura.
     const found = await watch.takeFound();

@@ -68,17 +68,22 @@ public class WatchPlugin extends Plugin {
             call.reject("bad list");
             return;
         }
-        WorkManager wm = WorkManager.getInstance(getContext());
-        if (enabled) {
-            UpdateWorker.createChannel(getContext(), lang);
-            Constraints c = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build();
-            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(UpdateWorker.class, 24, TimeUnit.HOURS)
-                    .setConstraints(c).setInitialDelay(3, TimeUnit.HOURS).build();
-            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req);
-        } else {
-            wm.cancelUniqueWork(WORK);
+        // un errore qui deve diventare una risposta "non riuscito", mai la chiusura dell'app
+        try {
+            WorkManager wm = WorkManager.getInstance(getContext());
+            if (enabled) {
+                UpdateWorker.createChannel(getContext(), lang);
+                Constraints c = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build();
+                PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(UpdateWorker.class, 24, TimeUnit.HOURS)
+                        .setConstraints(c).setInitialDelay(3, TimeUnit.HOURS).build();
+                wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req);
+            } else {
+                wm.cancelUniqueWork(WORK);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("watch: " + e.getMessage());
         }
-        call.resolve();
     }
 
     @PluginMethod
@@ -89,7 +94,7 @@ public class WatchPlugin extends Plugin {
         } catch (Exception e) {
             r.put("ids", new JSArray());
         }
-        prefs().edit().putString("found", "[]").apply();
+        try { prefs().edit().putString("found", "[]").apply(); } catch (Exception ignored) { }
         call.resolve(r);
     }
 
