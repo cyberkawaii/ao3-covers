@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tutta la storia, per le note della versione
 
       - uses: actions/setup-node@v4
         with:
@@ -57,5 +59,19 @@ jobs:
           V: 1.0.${{ github.run_number }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "AO3-Covers-$V.apk"
-          gh release create "v$V" "AO3-Covers-$V.apk" --title "AO3 Covers $V" \
-            --notes "Tap AO3-Covers-$V.apk below to download it, then open it to install (it installs over the old one and keeps your library)."
+          # Note della versione: .github/release-notes.md se è cambiato dall'ultima versione
+          # (che ne tiene l'impronta in un commento nascosto), altrimenti i titoli delle modifiche
+          N=.github/release-notes.md
+          H=$(git rev-parse "HEAD:$N" 2>/dev/null || echo none)
+          LAST=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -f "$N" ] && ! gh release view "$LAST" --json body --jq .body 2>/dev/null | grep -qF "notes:$H"; then
+            cp "$N" notes.md
+          else
+            LOG=$(git log --no-merges --format='- %s' "$LAST..HEAD" 2>/dev/null || true)
+            { echo "## Novità · What's new"; echo; echo "${LOG:-- Stessa app, ricostruita · Same app, rebuilt}"; } > notes.md
+          fi
+          printf '\n---\n\n%s\n\n%s\n\n<!-- notes:%s -->\n' \
+            "Tocca **AO3-Covers-$V.apk** qui sotto per scaricarlo, poi aprilo per installarlo: si installa sopra la versione vecchia e tiene la tua libreria." \
+            "Tap **AO3-Covers-$V.apk** below to download it, then open it to install: it installs over the old one and keeps your library." \
+            "$H" >> notes.md
+          gh release create "v$V" "AO3-Covers-$V.apk" --title "AO3 Covers $V" --notes-file notes.md

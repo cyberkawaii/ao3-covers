@@ -42,6 +42,7 @@ Everything stays on your phone. Fic files and the library are never uploaded any
   - `ao3parse.js` is the only place that reads AO3 pages: the Android app uses it and the bookmarklet embeds the same code.
 - `android/`: the Android project, made with [Capacitor](https://capacitorjs.com). `app/native.js` connects the app to it.
 - `.github/workflows/`: publishes `app/` to GitHub Pages and builds a signed APK on every push to `main`.
+  - Release notes come from `.github/release-notes.md` (IT and EN): rewrite it with what's new before pushing a change to `main`. If it wasn't changed since the last release, the notes list the commit titles instead.
 - `tests/`: automatic checks with made-up data (EPUB building, covers, library, AO3 parsing with fake pages, missing Italian translations). Run `python tests/serve.py` and open http://localhost:8766/tests/. Not part of the website or the APK.
 
 ## Disclaimer
