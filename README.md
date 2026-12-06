@@ -38,6 +38,8 @@ Everything stays on your phone. Fic files and the library are never uploaded any
 ## For developers
 
 - `app/`: the app itself, a PWA in plain HTML, CSS and JavaScript with no build step. Serve the folder with any static server.
+  - `app.js` (cover making), `library.js` (library), `stats.js`, `ao3check.js` (update check), `peek.js` (fic preview), `covers.js` (cover designs), `epub.js` (EPUB reading and writing), `photos.js` (photo search), `i18n.js` (Italian), `guide.html` (the guide, IT and EN).
+  - `ao3parse.js` is the only place that reads AO3 pages: the Android app uses it and the bookmarklet embeds the same code.
 - `android/`: the Android project, made with [Capacitor](https://capacitorjs.com). `app/native.js` connects the app to it.
 - `.github/workflows/`: publishes `app/` to GitHub Pages and builds a signed APK on every push to `main`.
 - `tests/`: automatic checks with made-up data (EPUB building, covers, library, AO3 parsing with fake pages, missing Italian translations). Run `python tests/serve.py` and open http://localhost:8766/tests/. Not part of the website or the APK.

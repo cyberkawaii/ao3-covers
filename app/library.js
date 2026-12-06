@@ -2,9 +2,12 @@
 // Tutto resta sul telefono (IndexedDB, chiavi "lib:…"), ed entra nella copia di sicurezza.
 import * as store from './store.js';
 import { readBook, isEpubFile, libraryInfo, absAo3, RATINGS, ratingShort, MOST_EXPLICIT_FIRST } from './epub.js';
-import { t, tr, getLang } from './i18n.js';
+import { t, tr } from './i18n.js';
 import { isNative, saveOrDownload, readClipboard, writeClipboard, shareText } from './native.js';
-import { ao3Link, readAo3, workChapters, seriesData } from './ao3read.js';
+import { ao3Link, readAo3 } from './ao3read.js';
+import { checkUpdates, stopCheck } from './ao3check.js';
+import { h } from './dom.js';
+import { drawStats, top } from './stats.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'lib:';
@@ -66,7 +69,7 @@ export async function saveToLibrary(meta, fileName, extra = {}) {
 // e una voce per ogni fanfic (trovabile con la ricerca e con i tag)
 // Una serie si riconosce dal suo numero su AO3 (due serie possono chiamarsi uguali, es. "Drabbles");
 // solo se il link manca (vecchi libri-serie) si usa il nome
-const seriesNum = url => { const l = ao3Link(url); return l?.kind === 's' ? l.id : ''; };
+export const seriesNum = url => { const l = ao3Link(url); return l?.kind === 's' ? l.id : ''; };
 const seriesKey = (url, name) => { const n = seriesNum(url); return n ? 's:' + n : 's:' + name; };
 
 export async function saveSeries(series, metas, thumbSrc) {
@@ -150,7 +153,14 @@ async function save(e) {
   if (i >= 0) lib[i] = e; else lib.push(e);
   idCache.arr = null;   // l'elenco rapido va rifatto
 }
+// La libreria si legge dalla memoria una volta (all'avvio), non a ogni apertura della scheda: dopo, le
+// modifiche passano tutte da save(). Si rilegge dopo un ripristino del backup, e quando torni all'app
+// (in un'altra finestra del sito potresti aver cambiato qualcosa).
+let loaded = false;
+const ensureLoaded = () => loaded ? Promise.resolve() : load();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') loaded = false; });
 async function load() {
+  loaded = true;
   try {
     const kv = await store.all('kv');
     lib = kv.filter(([k]) => typeof k === 'string' && k.startsWith(KEY)).map(([, v]) => v);
@@ -178,6 +188,9 @@ async function load() {
 }
 // rilegge la libreria dalla memoria (usata anche dalla pagina di prove)
 export const reloadLibrary = () => load();
+// per la pagina di prove: l'elenco attuale e il salvataggio di una voce
+export const libraryEntries = () => lib;
+export const saveEntry = e => save(e);
 const inList = (e, name) => (e.lists || []).includes(name);
 const saveLists = () => store.put('kv', 'libLists', lists).catch(() => {});
 // Elenco rapido delle chiavi della libreria (rifatto solo quando la libreria cambia), per non
@@ -198,17 +211,6 @@ function updateCount() {
 }
 
 /* ---------- piccoli aiuti per il DOM ---------- */
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on')) el[k] = v;
-    else if (k in el && typeof v !== 'string') el[k] = v;
-    else el.setAttribute(k, v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) el.append(c);
-  return el;
-}
 const wordsTxt = n => n >= 1000 ? (n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'k words' : n + ' words';
 function ago(date) {
   const d = Math.floor((Date.now() - new Date(date + 'T00:00:00').getTime()) / 86400000);
@@ -511,92 +513,16 @@ async function deleteList(name) {
   ui.status = 'All'; drawList();
 }
 
-/* ---------- statistiche ---------- */
-function top(arrs, n) {
-  const m = new Map();
-  for (const a of arrs) for (const t of new Set(a)) m.set(t, (m.get(t) || 0) + 1);
-  return [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
-}
+/* ---------- statistiche (disegnate da stats.js) ---------- */
 export async function showStats() {
-  await load();
-  drawStats();
+  await ensureLoaded();
+  drawStats($('libStats'), lib, { inBook, onTag: showTag });
 }
 // Dalle statistiche alla libreria, filtrata per una ship, un fandom o un tag
 function showTag(t) {
   ui.tags = [t]; ui.status = 'All'; ui.q = ''; ui.open = null;
   if ($('libSearch')) $('libSearch').value = '';
   document.dispatchEvent(new Event('ao3c-show-lib'));
-}
-const SVGNS = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs = {}) => { const el = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
-function drawStats() {
-  const box = $('libStats');
-  box.innerHTML = '';
-  // le fanfic dentro un libro-serie contano una volta sola (come voce della serie)
-  const all = lib.filter(e => !inBook(e));
-  if (!lib.length) { box.append(h('p', { class: 'empty' }, 'Your library is empty: the stats appear when you add some fics.')); return; }
-  const loc = getLang() === 'it' ? 'it-IT' : 'en-US';
-  const read = lib.filter(e => e.kind !== 'series' && (e.status === 'Completed' || e.status === 'Re-reading'));
-  const rated = all.filter(e => e.stars);
-  const words = read.reduce((s, e) => s + (e.words || 0), 0);
-  const compact = n => n.toLocaleString(loc, { notation: 'compact', maximumFractionDigits: 1 });
-  const nums = [
-    ['Words read', compact(words)], ['Read', read.length],
-    ['Average stars', rated.length ? (rated.reduce((s, e) => s + e.stars, 0) / rated.length).toLocaleString(loc, { maximumFractionDigits: 1 }) + '★' : '–'],
-    ['Fics', all.length], ['Not complete', all.filter(e => e.complete === false).length], ['In queue', all.filter(e => e.queue != null).length]
-  ];
-  box.append(h('div', { class: 'nums' }, nums.map(([k, v]) => h('div', {}, h('b', {}, String(v)), h('small', {}, k)))));
-
-  // stati: grafico a ciambella
-  const cols = ['var(--acc)', 'color-mix(in srgb,var(--acc) 62%,var(--line))', 'color-mix(in srgb,var(--acc) 38%,var(--line))', 'var(--gold)', 'color-mix(in srgb,var(--gold) 50%,var(--line))', 'var(--soft)', 'var(--line)'];
-  const order = ['Completed', 'For Later', 'Reading', 'Re-reading', 'On Hold', 'DNF', 'Lost'];
-  const counts = order.map((s, i) => [s, all.filter(e => e.status === s).length, cols[i]]).filter(x => x[1]);
-  const tot = counts.reduce((s, x) => s + x[1], 0), R = 38, C = 2 * Math.PI * R;
-  const ring = svg('svg', { width: 124, height: 124, viewBox: '0 0 100 100', role: 'img', 'aria-label': 'Statuses' });
-  ring.append(svg('circle', { r: R, cx: 50, cy: 50, fill: 'none', stroke: 'var(--field)', 'stroke-width': 14 }));
-  let off = 0;
-  for (const [, n, c] of counts) {
-    const l = n / tot * C;
-    ring.append(svg('circle', { r: R, cx: 50, cy: 50, fill: 'none', stroke: c, 'stroke-width': 14, 'stroke-dasharray': `${Math.max(l - (counts.length > 1 ? 1.5 : 0), .5)} ${C}`, 'stroke-dashoffset': -off, transform: 'rotate(-90 50 50)' }));
-    off += l;
-  }
-  const big = svg('text', { x: 50, y: 50, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 700, fill: 'currentColor', 'font-family': 'Georgia,serif' }); big.textContent = tot;
-  const lab = svg('text', { x: 50, y: 63, 'text-anchor': 'middle', 'font-size': 9, fill: 'var(--soft)' }); lab.textContent = 'fanfic';
-  ring.append(big, lab);
-  box.append(h('h3', {}, 'Statuses'), h('div', { class: 'donut' }, ring,
-    h('ul', { class: 'legend' }, counts.map(([s, n, c]) => h('li', {}, h('i', { style: `background:${c}` }), s, h('span', {}, String(n)))))));
-
-  // classifiche a barre (si toccano per vedere quelle fanfic)
-  const bars = (title, rows) => {
-    if (!rows.length) return;
-    const max = rows[0][1];
-    box.append(h('h3', {}, title), h('div', { class: 'hbars' }, rows.map(([t, n]) =>
-      h('button', { onclick: () => showTag(t), title: t }, h('em', { translate: 'no' }, t), h('s', { style: `width:${n / max * 100}%` }), h('span', {}, String(n))))));
-  };
-  bars('Ships you read most', top(all.map(e => e.relationships || []), 6));
-  bars('Fandoms', top(all.map(e => e.fandoms || []), 5));
-
-  // colonne: rating e fanfic aggiunte negli ultimi 12 mesi
-  const columns = (title, data) => {
-    const max = Math.max(1, ...data.map(d => d[1]));
-    box.append(h('h3', {}, title),
-      h('div', { class: 'cols' }, data.map(([, n]) => h('div', {}, h('b', {}, n ? String(n) : ''), h('i', { style: `height:${n / max * 100}%` })))),
-      h('div', { class: 'colLab' }, data.map(([l]) => h('span', {}, l))));
-  };
-  const ratings = RATINGS.map(ratingShort).map(r => [r, all.filter(e => e.ratingShort === r).length]);
-  if (ratings.some(r => r[1])) columns('Ratings', ratings);
-  const now = new Date(), months = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const n = all.filter(e => { const a = new Date(e.added || 0); return a.getFullYear() === d.getFullYear() && a.getMonth() === d.getMonth(); }).length;
-    months.push([d.toLocaleString(loc, { month: 'narrow' }), n]);
-  }
-  columns('Added in the last 12 months', months);
-
-  const tags = top(all.map(e => e.freeform || []), 14);
-  if (tags.length) box.append(h('h3', {}, 'Tags you read most'), h('div', { class: 'tagwrap' },
-    tags.map(([t, n]) => h('button', { translate: 'no', onclick: () => showTag(t) }, `${t} · ${n}`))));
-  box.append(h('p', { class: 'note' }, 'Tap a ship, a fandom or a tag to see those fics in the library.'));
 }
 
 /* ---------- scheda della fanfic ---------- */
@@ -960,106 +886,13 @@ function showAdded(r, how) {
 }
 // Link condiviso da un'altra app ("Condividi → AO3 Covers")
 export async function addFromShare(text) {
-  await load();
+  await ensureLoaded();
   $('libImportStatus').textContent = tr('Reading the fic from AO3…');
   try { showAdded(await addFromText(text), 'Added from AO3'); }
   catch { $('libImportStatus').textContent = tr('That isn\'t an AO3 link (it should contain archiveofourown.org/works/… or /series/…).'); }
 }
-// Nell'app Android: controlla su AO3 tutta la libreria, piano piano.
-// Fanfic: capitoli nuovi, dati aggiornati, eliminate o nascoste. Serie: fanfic nuove. Si può fermare.
-const PACE = 4000;          // una pagina ogni 4 secondi: AO3 non si accorge nemmeno di noi
-let checking = null;
-// pausa che finisce prima se tocchi "Ferma"
-const sleep = async ms => { for (let t0 = Date.now(); Date.now() - t0 < ms && !checking?.stop;) await new Promise(r => setTimeout(r, 300)); };
-async function checkUpdates() {
-  if (checking) return;
-  const st = $('libImportStatus'), stop = $('libCheckStop');
-  // Prima le serie: la pagina di una serie dice già come stanno tutte le sue fanfic, che così non si
-  // chiedono una per una ad AO3. Poi le fanfic non complete e quelle salvate solo come link, poi le altre
-  // (solo per sapere se ci sono ancora).
-  const works = lib.filter(e => e.kind !== 'series' && e.workId);
-  const series = lib.filter(e => e.kind === 'series' && seriesNum(e.url));
-  const todo = [
-    ...series.map(e => ({ e, kind: 's' })),
-    ...works.filter(e => e.complete === false || e.stub).map(e => ({ e, kind: 'w' })),
-    ...works.filter(e => !(e.complete === false || e.stub)).map(e => ({ e, kind: 'w' }))
-  ];
-  if (!todo.length) { st.textContent = tr('There\'s nothing from AO3 to check in your library.'); return; }
-  checking = { stop: false };
-  stop.hidden = false;
-  const res = { chapters: 0, newFics: 0, gone: [], login: 0, fails: 0 };
-  const covered = new Set();   // fanfic già viste nella pagina della loro serie
-  const need = x => x.kind === 's' || !covered.has(x.e.workId);
-  let strange = 0, slowDowns = 0, halted = false, done = 0;
-  const mark = async (e, gone) => {
-    const now = lib.find(x => x.id === e.id);
-    if (!now || (now.gone || '') === gone) return;
-    if (gone) now.gone = gone; else delete now.gone;
-    await save(now);
-  };
-  for (const [i, { e, kind }] of todo.entries()) {
-    if (checking.stop) break;
-    if (!need(todo[i])) continue;
-    const remaining = todo.slice(i).filter(need).length;
-    st.textContent = t('Checking AO3… {n} of {total} (about {min} min left). Keep the app open.', { n: done + 1, total: done + remaining, min: Math.ceil(remaining * PACE / 60000) });
-    done++;
-    try {
-      if (kind === 'w') {
-        const before = e.chaptersDone || 0, wasStub = e.stub;
-        await importAo3(await workChapters(e.workId));
-        const now = lib.find(x => x.id === e.id);
-        if (now && !wasStub && (now.chaptersDone || 0) > before) res.chapters++;
-        await mark(e, '');
-      } else {
-        const before = e.works?.length || 0;
-        const chBefore = new Map(lib.filter(x => x.workId && !x.stub).map(x => [x.workId, x.chaptersDone || 0]));
-        const data = await seriesData(seriesNum(e.url));
-        const r = await importAo3(data);
-        const now = lib.find(x => x.id === r.id);
-        if (now && !e.stub && (now.works?.length || 0) > before) res.newFics++;
-        await mark(now || e, '');
-        for (const w of data.works) {
-          if (!w.workId) continue;
-          covered.add(w.workId);
-          const le = lib.find(x => x.workId === w.workId && x.kind !== 'series');
-          if (!le) continue;
-          if (chBefore.has(w.workId) && (le.chaptersDone || 0) > chBefore.get(w.workId)) res.chapters++;
-          await mark(le, '');
-        }
-      }
-      strange = 0; slowDowns = 0;
-    } catch (err) {
-      const m = String(err.message || '');
-      if (/HTTP 404/.test(m) || m === 'notfound') { await mark(e, m === 'notfound' ? 'hidden' : 'deleted'); res.gone.push(e.title); }
-      else if (m === 'login') { await mark(e, 'login'); res.login++; }
-      else if (/slow down|HTTP 429/i.test(m)) {
-        // AO3 chiede di rallentare: pausa lunga, poi si riprova la stessa fanfic (o ci si ferma)
-        if (++slowDowns > 2) { st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.'); halted = true; break; }
-        st.textContent = tr('AO3 asked to slow down: I\'ll wait a minute and a half, then go on.');
-        await sleep(90000); done--; todo.splice(i + 1, 0, { e, kind }); continue;
-      } else {
-        res.fails++;
-        if (m === 'strange' && ++strange >= 4) { st.textContent = tr('AO3 isn\'t answering normally right now: I stopped. Try again later.'); halted = true; break; }
-      }
-    }
-    await sleep(PACE);
-  }
-  const stopped = checking.stop;
-  checking = null; stop.hidden = true;
-  if (!halted) {
-    const parts = [];
-    parts.push(res.chapters ? t('{n} fics have new chapters: they are marked “new chapters”.', { n: res.chapters }) : tr('No new chapters.'));
-    if (res.newFics) parts.push(t('{n} series have new fics.', { n: res.newFics }));
-    if (res.gone.length) parts.push(t('{n} are no longer on AO3 (deleted or hidden): {list}.', { n: res.gone.length, list: res.gone.slice(0, 5).join(', ') + (res.gone.length > 5 ? '…' : '') }));
-    if (res.login) parts.push(t('{n} are visible only to people logged in to AO3.', { n: res.login }));
-    if (res.fails) parts.push(t('{n} couldn\'t be checked: try again later.', { n: res.fails }));
-    st.textContent = (stopped ? tr('Check stopped.') + ' ' : '') + parts.join(' ');
-  }
-  if (res.chapters || res.newFics) ui.status = 'WIP';
-  drawList();
-}
 export async function addFromHash(json) {
-  await load();
+  await ensureLoaded();
   const r = await importAo3(JSON.parse(json));
   showAdded(r, 'Added from AO3');
 }
@@ -1095,8 +928,14 @@ export async function initLibrary() {
     catch { $('libPasteBox').hidden = false; $('libPasteIn').value = ''; $('libImportStatus').textContent = 'Nothing from AO3 to paste. On a fic\'s AO3 page tap the bookmark, then “Copy for the app”. Or paste a fic\'s link here.'; }
   };
   $('libRandomBtn').onclick = randomPick;
-  if (isNative) { $('libCheckBtn').hidden = false; $('libCheckBtn').onclick = checkUpdates; }
-  $('libCheckStop').onclick = () => { if (checking) checking.stop = true; };
+  if (isNative) {
+    $('libCheckBtn').hidden = false;
+    $('libCheckBtn').onclick = () => checkUpdates({
+      lib: () => lib, save, importAo3, seriesNum,
+      onDone: res => { if (res.chapters || res.newFics) ui.status = 'WIP'; drawList(); }
+    });
+  }
+  $('libCheckStop').onclick = stopCheck;
   $('libSelBtn').onclick = () => { ui.sel = ui.sel ? null : new Set(); ui.selPanel = ''; ui.selMsg = ''; drawList(); if (ui.sel) $('libList').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('libShareBtn').onclick = shareList;
   $('libExportBtn').onclick = exportSheet;
@@ -1128,6 +967,6 @@ function closeSheets() {
   document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
 }
 export async function showLibrary() {
-  await load();
+  await ensureLoaded();
   if (ui.open && lib.some(e => e.id === ui.open)) openDetail(ui.open); else closeDetail();
 }

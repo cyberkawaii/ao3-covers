@@ -2,62 +2,26 @@
 // e li passa all'app, senza server. Il codice è scritto su più righe per leggerlo meglio, ma diventa
 // una riga sola: per questo ogni istruzione finisce con il punto e virgola e non ci sono commenti dentro.
 // Niente caratteri "#" o "%" nel codice (alcuni browser li interpretano male nei segnalibri).
+import { ao3Parse } from './ao3parse.js';
 
+// La lettura della pagina (P) è la stessa dell'app Android: ao3parse.js, copiato qui dentro (__PARSE__).
 const SRC = String.raw`
 (function(){
 var D=document,L=location;
-var Q=function(s,r){return Array.prototype.slice.call((r||D).querySelectorAll(s));};
-var T=function(e){return e?e.textContent.replace(/\s+/g,' ').trim():'';};
-var A=function(s,r){return Q(s,r).map(T).filter(Boolean);};
-var O=function(s,r){return (r||D).querySelector(s);};
-var AB=function(h){return new URL(h,'https://archiveofourown.org').href;};
-var MON={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
-var DT=function(s){var m=String(s).match(/(\d{1,2})\s+(\w{3})\w*\s+(\d{4})/);if(!m)return String(s).trim();var p=function(n){return (n<10?'0':'')+n;};return m[3]+'-'+p(MON[m[2]]||1)+'-'+p(+m[1]);};
-var NUM=function(s){return +String(s||'0').replace(/\D/g,'')||0;};
-var CX=function(x){x.complete=x.chaptersTotal!=='?'&&x.chaptersDone>=+x.chaptersTotal;return x;};
-var B=function(li,sname,surl,idx){
-  var a=O('h4.heading a[href*="/works/"]',li);if(!a)return null;
-  var id=(a.getAttribute('href').match(/works\/(\d+)/)||[])[1]||'';
-  var ser=null;
-  Q('ul.series li',li).forEach(function(x){var sa=O('a',x);if(!sa)return;if(!sname||T(sa)===sname){if(!ser)ser={name:T(sa),index:+T(O('strong',x))||idx||1,url:AB(sa.getAttribute('href'))};}});
-  if(sname&&!ser)ser={name:sname,index:idx||1,url:surl};
-  var ch=T(O('dd.chapters',li)).split('/');
-  var r=O('span.rating',li);
-  var cat=O('span.category',li);
-  return CX({title:T(a),authors:A('a[rel=author]',li),url:'https://archiveofourown.org/works/'+id,workId:id,
-    rating:r?(r.getAttribute('title')||T(r)):'',warnings:A('li.warnings a.tag',li),categories:cat?(cat.getAttribute('title')||'').split(/,\s*/).filter(function(c){return c&&c!=='No category';}):[],fandoms:A('h5.fandoms a.tag',li),
-    relationships:A('li.relationships a.tag',li),characters:A('li.characters a.tag',li),freeform:A('li.freeforms a.tag',li),
-    language:T(O('dd.language',li)),collections:[],series:ser,
-    words:NUM(T(O('dd.words',li))),chaptersDone:+ch[0]||1,chaptersTotal:(ch[1]||'1').trim(),
-    updated:DT(T(O('p.datetime',li))),published:'',summaryText:T(O('blockquote.summary',li))});
-};
+var P=(__PARSE__)(D);
 var d=null;
 var w=L.pathname.match(/\/works\/(\d+)/);
 var se=L.pathname.match(/\/series\/(\d+)/);
-if(/archiveofourown/.test(L.hostname)&&w&&!O('dl.work.meta')&&O('li.work.blurb')){
-  d=B(O('li.work.blurb'));
+if(/archiveofourown/.test(L.hostname)&&w&&!P.has('dl.work.meta')&&P.has('li.work.blurb')){
+  d=P.blurb(P.blurbs()[0]);
   if(d)d.k='w';
 }
 if(d){}else if(/archiveofourown/.test(L.hostname)&&w){
-  var meta=O('dl.work.meta');
-  if(!meta){alert('AO3 Covers: I can\'t see the fic\'s details. If AO3 shows a warning, tap "Proceed" first, then try again.');return;}
-  var st=function(c){return T(O('dl.stats dd.'+c));};
-  var ch=st('chapters').split('/');
-  var pos=O('dd.series span.position');
-  var pa=pos?O('a',pos):null;
-  d={k:'w',title:T(O('h2.title')),authors:A('h3.byline a[rel=author]'),url:'https://archiveofourown.org/works/'+w[1],workId:w[1],
-    rating:A('dd.rating a.tag')[0]||'',warnings:A('dd.warning a.tag'),categories:A('dd.category a.tag'),fandoms:A('dd.fandom a.tag'),
-    relationships:A('dd.relationship a.tag'),characters:A('dd.character a.tag'),freeform:A('dd.freeform a.tag'),
-    language:T(O('dd.language')),collections:A('dd.collections a'),
-    series:pa?{name:T(pa),index:+((T(pos).match(/Part\s+(\d+)/)||[])[1])||1,url:AB(pa.getAttribute('href'))}:null,
-    words:NUM(st('words')),chaptersDone:+ch[0]||1,chaptersTotal:(ch[1]||'1').trim(),
-    published:st('published'),updated:st('status')||st('published'),
-    summaryText:T(O('.preface .summary blockquote')||O('.summary blockquote'))};
-  if(!d.authors.length){d.authors=[T(O('h3.byline'))].filter(Boolean);}
-  CX(d);
+  d=P.work(w[1]);
+  if(!d){alert('AO3 Covers: I can\'t see the fic\'s details. If AO3 shows a warning, tap "Proceed" first, then try again.');return;}
 }else if(/archiveofourown/.test(L.hostname)&&se){
-  var name=T(O('h2.heading'));
-  var works=Q('li.work.blurb').map(function(li,i){return B(li,name,'https://archiveofourown.org/series/'+se[1],i+1);}).filter(Boolean);
+  var name=P.seriesName();
+  var works=P.blurbs().map(function(li,i){return P.blurb(li,name,'https://archiveofourown.org/series/'+se[1],i+1);}).filter(Boolean);
   if(!works.length){alert('AO3 Covers: I can\'t see the fics in this series.');return;}
   d={k:'s',name:name,url:'https://archiveofourown.org/series/'+se[1],works:works};
 }else{alert('AO3 Covers: open a fic or a series on archiveofourown.org first, then tap this bookmark.');return;}
@@ -104,8 +68,10 @@ const IT = [
   ['Copied! Now open AO3 Covers and tap "Paste from AO3" in the Library.', 'Copiato! Ora apri AO3 Covers e tocca “Incolla da AO3” nella Libreria.'],
   ["Copy didn\\'t work: tap the button again.", 'La copia non è riuscita: tocca di nuovo il pulsante.']
 ];
+// Codice su più righe → una riga sola (per questo ogni istruzione finisce con il punto e virgola)
+export const oneLine = src => src.split('\n').map(l => l.trim()).filter(Boolean).join('');
 export function bookmarkletCode(appUrl, lang = 'en') {
-  let one = SRC.split('\n').map(l => l.trim()).filter(Boolean).join('');
+  let one = oneLine(SRC);
   if (lang === 'it') for (const [a, b] of IT) one = one.split(a).join(b);
-  return 'javascript:' + one.replace('APP+', JSON.stringify(appUrl) + '+');
+  return 'javascript:' + one.replace('APP+', JSON.stringify(appUrl) + '+').replace('__PARSE__', () => oneLine(ao3Parse.toString()));
 }

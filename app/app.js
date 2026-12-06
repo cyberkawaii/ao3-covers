@@ -2,10 +2,12 @@ import { readBook, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, 
 import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl, forgetImages } from './photos.js';
 import { W, H, TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
-import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare } from './library.js';
+import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare, reloadLibrary } from './library.js';
 import { isNative, saveOrDownload, readClipboard, onShared } from './native.js';
 import { ao3Link } from './ao3read.js';
 import { bookmarkletCode } from './bookmarklet.js';
+import { setupPeek } from './peek.js';
+import './theme.js';   // tema giorno/notte: si sistema da solo all'avvio
 import { initI18n, setLang, getLang, onLangChange, tr } from './i18n.js';
 initI18n();
 
@@ -280,115 +282,7 @@ $('removeSecondBtn').onclick = closeSecond;
 $('ship2Sel').onchange = chooseShip2;
 $('photoNext').onclick = () => afterPhoto();
 
-/* ---------- anteprima della fanfic (solo testo: niente immagini o codice del file) ---------- */
-let peek = null;
-function peekBlocks(html) {
-  const d = new DOMParser().parseFromString(html, 'text/html');
-  d.querySelectorAll('script,style,.landmark,h2.toc-heading').forEach(x => x.remove());
-  const clean = s => s.replace(/\s+/g, ' ').trim();
-  const out = [];
-  for (const el of d.body.querySelectorAll('p,h1,h2,h3,h4,h5,li,pre')) {
-    if (el.querySelector('p,li')) continue;
-    const t = clean(el.textContent);
-    if (t) out.push({ h: /^H/.test(el.tagName), t });
-  }
-  if (!out.length) {
-    d.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
-    for (const t of (d.body.textContent || '').split(/\n+/).map(clean)) if (t) out.push({ h: false, t });
-  }
-  return out;
-}
-function peekChapters(job) {
-  const works = job.works || job.book?.appWorks;
-  if (works?.length) {
-    const many = works.length > 1, part = getLang() === 'it' ? 'Parte' : 'Part';
-    return works.flatMap(w => w.chapters.map(c => ({
-      name: (many ? (w.meta.series?.index ? `${part} ${w.meta.series.index}` : w.meta.title) + ' · ' : '') + c.title,
-      load: async () => c.html
-    })));
-  }
-  const b = job.book;
-  if (b?.type !== 'epub') return [];
-  // EPUB non fatto con l'app: le pagine nell'ordine del libro
-  const opf = new DOMParser().parseFromString(b.opfText, 'application/xml');
-  const items = new Map([...opf.getElementsByTagName('item')].map(x => [x.getAttribute('id'), x]));
-  return [...opf.getElementsByTagName('itemref')].map(r => items.get(r.getAttribute('idref')))
-    .filter(x => x && /html/.test(x.getAttribute('media-type') || '') && !/\bnav\b/.test(x.getAttribute('properties') || ''))
-    .map(x => ({ name: '', scan: true, load: async () => (await b.zip.text(b.base + decodeURI(x.getAttribute('href')))) || '' }));
-}
-function setupPeek(job) {
-  peek = { job, list: null, blocks: [], shown: 0 };
-  $('peekText').innerHTML = ''; $('peekMore').hidden = true; $('peekPick').hidden = true;
-  const m = job.meta, info = $('peekInfo');
-  info.innerHTML = '';
-  const line = (label, text) => {
-    if (!text) return;
-    const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = label; s.setAttribute('translate', 'no'); s.textContent = text;
-    p.append(b, ' ', s); info.append(p);
-  };
-  line('Summary:', m.summary || m.summaryText);
-  line('Relationships:', (m.relationships || []).join(', '));
-  line('Characters:', (m.characters || []).join(', '));
-  const ff = m.freeform || [];
-  line('Tags:', ff.slice(0, 25).join(', ') + (ff.length > 25 ? '…' : ''));
-  const open = localStorage.getItem('peekOpen') === '1';
-  if ($('peek').open !== open) $('peek').open = open; else if (open) loadPeek();
-}
-$('peek').ontoggle = () => {
-  localStorage.setItem('peekOpen', $('peek').open ? '1' : '0');
-  if ($('peek').open) loadPeek();
-};
-async function loadPeek() {
-  const p = peek;
-  if (!p || p.list) return;
-  p.list = [];
-  const bk = p.job.book;
-  if (bk?.appUnpack && bk.appWorks === undefined) bk.appWorks = await bk.appUnpack();
-  let list = peekChapters(p.job);
-  if (list[0]?.scan) {
-    const kept = [];
-    for (const c of list) {
-      const html = await c.load().catch(() => '');
-      if (/id="(preface|afterword)"/.test(html)) continue;
-      const blocks = peekBlocks(html);
-      if (blocks.length < 2) continue;   // copertina, frontespizio…
-      kept.push({ name: (blocks.find(x => x.h)?.t || '').slice(0, 60) || `${getLang() === 'it' ? 'Sezione' : 'Section'} ${kept.length + 1}`, blocks, load: async () => '' });
-    }
-    list = kept;
-  }
-  if (peek !== p) return;
-  p.list = list;
-  if (!list.length) {
-    const n = document.createElement('p'); n.textContent = 'No text to preview in this file.'; $('peekInfo').append(n);
-    return;
-  }
-  const sel = $('peekSel');
-  sel.innerHTML = '';
-  list.forEach((c, i) => sel.add(new Option(c.name, String(i))));
-  $('peekPick').hidden = list.length < 2;
-  sel.onchange = () => showPeek(+sel.value);
-  showPeek(0);
-}
-async function showPeek(i) {
-  const p = peek, c = p.list[i];
-  const blocks = c.blocks || peekBlocks(await c.load());
-  if (peek !== p) return;
-  p.blocks = blocks; p.shown = 0;
-  $('peekText').innerHTML = ''; $('peekText').scrollTop = 0;
-  morePeek(15);
-}
-function morePeek(n = 30) {
-  const p = peek, box = $('peekText');
-  for (const b of p.blocks.slice(p.shown, p.shown + n)) {
-    const e = document.createElement(b.h ? 'h3' : 'p');
-    e.textContent = b.t; box.append(e);
-  }
-  p.shown = Math.min(p.blocks.length, p.shown + n);
-  $('peekMore').hidden = p.shown >= p.blocks.length;
-}
-$('peekMore').onclick = () => morePeek();
-
+/* ---------- una fanfic: foto, design, anteprima (l'anteprima del testo è in peek.js) ---------- */
 async function startJob(i, { manual = false } = {}) {
   ji = i; const job = jobs[i];
   forgetImages();
@@ -849,7 +743,11 @@ $('exportBtn').onclick = async () => {
 $('importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try { const r = await store.importBackup(f); $('backupStatus').textContent = `Restored ${r.scelte} choices and ${r.foto} photos.`; }
+  try {
+    const r = await store.importBackup(f);
+    await reloadLibrary();   // la libreria ripristinata si vede subito
+    $('backupStatus').textContent = `Restored ${r.scelte} choices and ${r.foto} photos.`;
+  }
   catch (err) { $('backupStatus').textContent = err.message; }
 };
 
@@ -868,7 +766,23 @@ function showTab(name) {
   $('work').hidden = name !== 'covers' || !inWork;
   if (name === 'lib') showLibrary();
   if (name === 'stats') showStats();
+  if (name === 'guide') loadGuide();
   scrollTo(0, 0);
+}
+// La guida è in guide.html: si carica la prima volta che apri la scheda (rende la pagina più leggera)
+let guideLoading = null;
+function loadGuide() {
+  guideLoading ??= fetch('guide.html').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(html => {
+    $('guide').innerHTML = html;
+    wireGuide();
+    langChanged(getLang());
+  }).catch(() => {
+    guideLoading = null;   // si riprova la prossima volta
+    $('guide').innerHTML = `<div class="card"><p class="note">${getLang() === 'it'
+      ? 'Non riesco a caricare la guida: controlla la connessione e riapri questa scheda.'
+      : 'The guide couldn\'t be loaded: check your connection and open this tab again.'}</p></div>`;
+  });
+  return guideLoading;
 }
 $('updateBtn').onclick = () => location.reload();
 $('updateLater').onclick = () => { $('updateBar').hidden = true; };
@@ -878,33 +792,6 @@ $('tabStats').onclick = () => showTab('stats');
 $('tabGuide').onclick = () => showTab('guide');
 // dalle statistiche: tocchi una ship o un tag e vedi quelle fanfic in libreria
 document.addEventListener('ao3c-show-lib', () => showTab('lib'));
-
-// Tema: automatico (come il telefono), giorno o notte
-const THEMES = ['auto', 'light', 'dark'];
-const THEME_INFO = { auto: ['i-auto', 'Theme: automatic'], light: ['i-sun', 'Theme: day'], dark: ['i-moon', 'Theme: night'] };
-function applyTheme() {
-  let th = 'auto';
-  try { th = localStorage.getItem('theme') || 'auto'; } catch { /* niente memoria */ }
-  if (th === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th;
-  const dark = th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#990000';
-  const [icon, label] = THEME_INFO[th];
-  $('themeBtn').querySelector('use').setAttribute('href', '#' + icon);
-  $('themeBtn').title = label; $('themeBtn').setAttribute('aria-label', label);
-}
-$('themeBtn').onclick = () => {
-  let th = 'auto';
-  try { th = localStorage.getItem('theme') || 'auto'; } catch { /* niente memoria */ }
-  const next = THEMES[(THEMES.indexOf(th) + 1) % THEMES.length];
-  try { if (next === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch { /* niente memoria */ }
-  applyTheme();
-};
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
-applyTheme();
-// Netlify (account gratuito) aggiunge il suo riquadro in basso a destra: la barra in basso gli fa spazio
-const markNetlifyBadge = () => document.documentElement.classList.toggle('nl-badge', !!document.getElementById('nl-badge-frame'));
-new MutationObserver(markNetlifyBadge).observe(document.body, { childList: true });
-markNetlifyBadge();
 
 // Lingua del sito (la guida segue la stessa lingua)
 function langChanged(l) {
@@ -917,22 +804,25 @@ function langChanged(l) {
 onLangChange(langChanged);
 langChanged(getLang());
 $('langBtn').onclick = () => setLang(getLang() === 'it' ? 'en' : 'it');
-document.querySelectorAll('#guideLang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
-document.querySelectorAll('[data-guide-go]').forEach(b => b.onclick = () => showTab(b.dataset.guideGo));
-// Codice del segnalibro di AO3, da copiare
-document.querySelectorAll('[data-copy-bookmark]').forEach(b => b.onclick = async () => {
-  // nell'app Android l'indirizzo della pagina non si apre da un browser: si usa quello del sito
-  const appUrl = isNative ? 'https://cyberkawaii.github.io/ao3-covers/' : location.origin + location.pathname.replace(/index\.html$/, '');
-  const code = bookmarkletCode(appUrl, getLang());
-  const out = b.parentElement.querySelector('.bm-status');
-  const it = getLang() === 'it';
-  try { await navigator.clipboard.writeText(code); out.textContent = it ? 'Codice copiato ✓' : 'Code copied ✓'; }
-  catch {
-    const ta = b.parentElement.parentElement.querySelector('textarea.bm-code');
-    ta.hidden = false; ta.value = code; ta.select();
-    out.textContent = it ? 'Seleziona tutto il testo qui sotto e copialo.' : 'Select all the text below and copy it.';
-  }
-});
+// I pulsanti dentro la guida (si collegano quando la guida è caricata)
+function wireGuide() {
+  document.querySelectorAll('#guideLang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
+  document.querySelectorAll('[data-guide-go]').forEach(b => b.onclick = () => showTab(b.dataset.guideGo));
+  // Codice del segnalibro di AO3, da copiare
+  document.querySelectorAll('[data-copy-bookmark]').forEach(b => b.onclick = async () => {
+    // nell'app Android l'indirizzo della pagina non si apre da un browser: si usa quello del sito
+    const appUrl = isNative ? 'https://cyberkawaii.github.io/ao3-covers/' : location.origin + location.pathname.replace(/index\.html$/, '');
+    const code = bookmarkletCode(appUrl, getLang());
+    const out = b.parentElement.querySelector('.bm-status');
+    const it = getLang() === 'it';
+    try { await navigator.clipboard.writeText(code); out.textContent = it ? 'Codice copiato ✓' : 'Code copied ✓'; }
+    catch {
+      const ta = b.parentElement.parentElement.querySelector('textarea.bm-code');
+      ta.hidden = false; ta.value = code; ta.select();
+      out.textContent = it ? 'Seleziona tutto il testo qui sotto e copialo.' : 'Select all the text below and copy it.';
+    }
+  });
+}
 
 /* ---------- avvio ---------- */
 (async () => {

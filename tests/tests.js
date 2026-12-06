@@ -5,6 +5,9 @@ import * as S from '../app/store.js';
 import * as A from '../app/ao3read.js';
 import * as P from '../app/photos.js';
 import * as C from '../app/covers.js';
+import * as B from '../app/bookmarklet.js';
+import * as CK from '../app/ao3check.js';
+import * as ST from '../app/stats.js';
 import { setLang, tr } from '../app/i18n.js';
 
 /* ---------- piccolo banco di prova ---------- */
@@ -128,6 +131,21 @@ await test('Serie unita in un libro: parti in ordine, libro riaperto come serie'
   same(parts.map(w => [w.meta.title, w.chapters.length]), [['Part One', 2], ['Part Two', 2]], 'parti riaperte');
 });
 
+await test('Cambio copertina: tutti gli altri file del libro restano identici', async () => {
+  const b = await E.readBook(htmlFile());
+  const orig = await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false });
+  const before = await E.readEpub(new File([orig], 'a.epub'));
+  const after = await E.readEpub(new File([await E.addCoverToEpub(before, await jpeg('#00ff00'))], 'b.epub'));
+  const diff = [];
+  for (const n of before.zip.names) {
+    if (n === 'OEBPS/cover.jpg') continue;
+    const x = await before.zip.bytes(n), y = await after.zip.bytes(n);
+    if (!y || x.length !== y.length || x.some((v, i) => v !== y[i])) diff.push(n);
+  }
+  same(diff, [], 'file cambiati');
+  same(after.zip.names.length, before.zip.names.length, 'numero di file');
+});
+
 group('Libreria');
 const U = id => 'https://archiveofourown.org/series/' + id, Wk = id => 'https://archiveofourown.org/works/' + id;
 const work = (wid, sid, sname, author = 'TestAuthor') => ({ title: 'Fic ' + wid, authors: [author], url: Wk(wid), workId: wid, chaptersDone: 1, chaptersTotal: '1', complete: true, relationships: ['A/B'], series: { name: sname, index: 1, url: U(sid) } });
@@ -190,6 +208,59 @@ await test('Fanfic eliminata (404) e fanfic solo per chi ha l\'accesso', async (
   __ao3[Wk('999999203') + '?view_adult=true'] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><form id="loginform"></form><p>This work is only available to registered users of the Archive.</p></div></body></html>' };
   const err = async p => { try { await p; return 'nessun errore'; } catch (e) { return e.message; } };
   same([await err(A.workChapters('999999202')), await err(A.workChapters('999999203')), await err(A.readAo3(Wk('999999203')))], ['HTTP 404', 'login', 'login'], 'errori');
+});
+
+await test('Segnalibro (italiano e inglese): legge le stesse cose dell\'app Android', async () => {
+  // esegue il codice vero del segnalibro su una pagina di AO3 inventata, e guarda cosa passerebbe all'app
+  const run = (code, html, pathname) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const loc = { pathname, hostname: 'archiveofourown.org', href: '' };
+    const alerts = [];
+    new Function('document', 'location', 'alert', code.replace(/^javascript:/, ''))(doc, loc, m => alerts.push(m));
+    check(!alerts.length, 'avviso del segnalibro: ' + alerts.join(' | '));
+    doc.getElementById('ao3c-open').onclick();
+    return JSON.parse(decodeURIComponent(loc.href.split('#add=')[1]));
+  };
+  for (const lang of ['en', 'it']) {
+    const code = B.bookmarkletCode('https://example.test/app/', lang);
+    check(!/[#%]/.test(code.replace(/^javascript:/, '')), 'nel codice c\'è un carattere # o %');
+    const wHtml = __ao3[Wk('999999201') + '?view_adult=true'].data, sHtml = __ao3[U('999999501') + '?page=1'].data;
+    same(run(code, wHtml, '/works/999999201'), await A.readAo3(Wk('999999201')), `fanfic (${lang})`);
+    same(run(code, sHtml, '/series/999999501'), await A.readAo3(U('999999501')), `serie (${lang})`);
+  }
+});
+
+await test('Controllo aggiornamenti: serie prima, niente pagine doppie, capitoli nuovi ed eliminate', async () => {
+  const e = (id, extra) => ({ id: 'w' + id, title: 'Mock ' + id, authors: ['TestAuthor'], url: Wk(id), workId: id, status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: 1, thumb: '', relationships: ['A/B'], words: 1000, ...extra });
+  await S.put('kv', 'lib:s:999999501', { id: 's:999999501', kind: 'series', title: 'Mock Series', url: U('999999501'), authors: ['TestAuthor'], works: [{ id: 'w999999601' }, { id: 'w999999602' }], status: 'Reading', stars: 0, note: '', added: 1, thumb: '', relationships: ['A/B'], complete: false, chaptersDone: 2, chaptersTotal: '2' });
+  await S.put('kv', 'lib:w999999601', e('999999601', { partOf: 's:999999501', chaptersDone: 2, chaptersTotal: '5', complete: false }));
+  await S.put('kv', 'lib:w999999602', e('999999602', { partOf: 's:999999501', chaptersDone: 1, chaptersTotal: '1', complete: true }));
+  await S.put('kv', 'lib:w999999603', e('999999603', { chaptersDone: 3, chaptersTotal: '?', complete: false }));
+  await S.put('kv', 'lib:w999999604', e('999999604', { chaptersDone: 1, chaptersTotal: '1', complete: true }));
+  // nella memoria ci sono anche le voci delle prove precedenti: per questa prova contano solo queste
+  for (const [k] of await S.all('kv')) if (k.startsWith('lib:') && !/99999950|99999960/.test(k)) await S.del('kv', k);
+  await L.reloadLibrary();
+  __ao3[Wk('999999603') + '?view_adult=true'] = { status: 200, data: workPage({ id: '999999603', title: 'Mock Three', ch: '4/?' }) };
+  __ao3[Wk('999999604') + '?view_adult=true'] = { status: 404, data: '' };
+  __reqs.length = 0;
+  let res = null;
+  await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: r => { res = r; } });
+  same(__reqs.filter(u => /99999950|99999960/.test(u)), [U('999999501') + '?page=1', Wk('999999603') + '?view_adult=true', Wk('999999604') + '?view_adult=true'], 'pagine chieste ad AO3');
+  same([res.chapters, res.gone, res.fails], [2, ['Mock 999999604'], 0], 'risultato');
+  const g = async id => { const x = await S.get('kv', 'lib:' + id); return [x.chaptersDone, !!x.newChapters, x.gone || '']; };
+  same([await g('w999999601'), await g('w999999603'), await g('w999999604')], [[3, true, ''], [4, true, ''], [1, false, 'deleted']], 'voci dopo il controllo');
+});
+await test('Statistiche: numeri, grafici e tocco su una ship', async () => {
+  const lib = [
+    { id: 'w1', title: 'A', status: 'Completed', words: 1500, stars: 4, ratingShort: 'T', relationships: ['A/B'], fandoms: ['F'], freeform: ['Fluff'], added: Date.now() },
+    { id: 'w2', title: 'B', status: 'Reading', words: 900, stars: 0, ratingShort: 'E', relationships: ['A/B', 'C/D'], fandoms: ['F'], freeform: ['Angst'], added: Date.now(), complete: false }
+  ];
+  const box = document.createElement('div'); let tapped = '';
+  ST.drawStats(box, lib, { inBook: () => false, onTag: t => { tapped = t; } });
+  check(box.querySelector('.donut svg') && box.querySelectorAll('.hbars button').length >= 2, 'grafici mancanti');
+  same([...box.querySelectorAll('.nums b')].map(b => b.textContent).slice(1, 4), ['1', '4★', '2'], 'lette, stelle medie, fanfic');
+  box.querySelector('.hbars button').click();
+  same(tapped, 'A/B', 'ship toccata');
 });
 
 group('Copertine');
@@ -267,6 +338,22 @@ await test('Scritte viste nell\'app aprendo le schede (pagina vera, con ?checkit
   const real = [...(w.__missingIT || [])].filter(s => !SAME.test(s));
   check(w.__missingIT, 'la raccolta delle scritte non è partita');
   check(!real.length, 'senza traduzione:\n' + real.join('\n'));
+});
+await test('Guida: si carica, nella lingua giusta, con i pulsanti che funzionano', async () => {
+  const d = document.getElementById('frame').contentDocument;
+  d.getElementById('tabGuide').click();
+  for (let i = 0; i < 20 && !d.querySelector('#guide [data-lang]'); i++) await wait(150);
+  const it = d.querySelector('#guide > .card > [data-lang="it"]'), en = d.querySelector('#guide > .card > [data-lang="en"]');
+  check(it && en, 'la guida non si è caricata in tutte e due le lingue');
+  same([it.hidden, en.hidden], [false, true], 'in italiano si vede solo la guida italiana');
+  d.querySelector('#guideLang button[data-l="en"]').click(); await wait(200);
+  same([it.hidden, en.hidden], [true, false], 'dopo "English"');
+  d.querySelector('#guideLang button[data-l="it"]').click(); await wait(200);
+  const bm = it.querySelector('[data-copy-bookmark]'); bm.click(); await wait(500);
+  const ta = it.querySelector('textarea.bm-code'), status = it.querySelector('.bm-status').textContent;
+  check(status && (ta.hidden || ta.value.startsWith('javascript:')), 'il pulsante del segnalibro non ha risposto');
+  it.querySelector('[data-guide-go="lib"]').click(); await wait(300);
+  check(!d.getElementById('library').hidden, '"Apri la libreria" non porta alla libreria');
 });
 
 await wipe();

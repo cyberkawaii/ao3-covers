@@ -39,18 +39,20 @@ export async function readZip(buf) {
   const files = new Map();
   for (let k = 0; k < count; k++) {
     const method = dv.getUint16(p + 10, true);
-    const csize = dv.getUint32(p + 20, true);
+    const crc = dv.getUint32(p + 16, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     const lho = dv.getUint32(p + 42, true);
     const name = dec.decode(new Uint8Array(buf, p + 46, nlen));
     const ln = dv.getUint16(lho + 26, true), le = dv.getUint16(lho + 28, true);
     const data = new Uint8Array(buf, lho + 30 + ln + le, csize);
-    if (!name.endsWith('/')) files.set(name, { method, data });
+    if (!name.endsWith('/')) files.set(name, { method, data, crc, usize });
     p += 46 + nlen + elen + clen;
   }
   return {
     names: [...files.keys()],
     has: n => files.has(n),
+    // il file così com'è nello zip (già compresso): si può ricopiare in un altro zip senza rifare il lavoro
+    raw(n) { const f = files.get(n); return f && (f.method === 0 || f.method === 8) ? f : null; },
     async bytes(n) {
       const f = files.get(n);
       if (!f) return null;
@@ -60,26 +62,30 @@ export async function readZip(buf) {
   };
 }
 
-// entries: [{name, data: string|Uint8Array, store?: true}]
+// entries: [{name, data: string|Uint8Array, store?: true}] oppure [{name, raw}] con raw = zip.raw(nome)
+// (un file preso da un altro zip così com'è, senza scompattarlo e ricomprimerlo)
 export async function writeZip(entries) {
   const parts = [], central = [];
   let offset = 0;
   for (const e of entries) {
-    const raw = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
-    const crc = crc32(raw);
-    const store = e.store || /\.(jpe?g|png|webp|gif)$/i.test(e.name);
-    const body = store ? raw : await deflate(raw);
+    let crc, body, size, method;
+    if (e.raw) ({ crc, data: body, usize: size, method } = e.raw);
+    else {
+      const raw = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
+      const store = e.store || /\.(jpe?g|png|webp|gif)$/i.test(e.name);
+      crc = crc32(raw); body = store ? raw : await deflate(raw); size = raw.length; method = store ? 0 : 8;
+    }
     const name = enc.encode(e.name);
     const h = new DataView(new ArrayBuffer(30));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
-    h.setUint16(8, store ? 0 : 8, true); h.setUint16(10, 0, true); h.setUint16(12, 0x5a21, true);
-    h.setUint32(14, crc, true); h.setUint32(18, body.length, true); h.setUint32(22, raw.length, true);
+    h.setUint16(8, method, true); h.setUint16(10, 0, true); h.setUint16(12, 0x5a21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, body.length, true); h.setUint32(22, size, true);
     h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
     parts.push(new Uint8Array(h.buffer), name, body);
     const c = new DataView(new ArrayBuffer(46));
     c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
-    c.setUint16(10, store ? 0 : 8, true); c.setUint16(12, 0, true); c.setUint16(14, 0x5a21, true);
-    c.setUint32(16, crc, true); c.setUint32(20, body.length, true); c.setUint32(24, raw.length, true);
+    c.setUint16(10, method, true); c.setUint16(12, 0, true); c.setUint16(14, 0x5a21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, body.length, true); c.setUint32(24, size, true);
     c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
     central.push(new Uint8Array(c.buffer), name);
     offset += 30 + name.length + body.length;
@@ -625,6 +631,8 @@ export async function addCoverToEpub(book, coverBlob) {
   const coverBytes = new Uint8Array(await coverBlob.arrayBuffer());
   const items = [...manifest.getElementsByTagNameNS(OPF, 'item')];
   const byId = id => items.find(x => x.getAttribute('id') === id);
+  // i file che non cambiano si ricopiano così come sono (senza scompattarli e ricomprimerli: molto più veloce)
+  const keep = async n => { const r = zip.raw(n); return r ? { name: n, raw: r } : { name: n, data: await zip.bytes(n) }; };
 
   // EPUB fatto con l'app: basta cambiare l'immagine della copertina (niente seconda copertina)
   const own = byId('cover-image'), ownPage = byId('cover');
@@ -632,7 +640,7 @@ export async function addCoverToEpub(book, coverBlob) {
     const out = [{ name: 'mimetype', data: 'application/epub+zip', store: true }];
     for (const n of zip.names) {
       if (n === 'mimetype') continue;
-      out.push(n === base + 'cover.jpg' ? { name: n, data: coverBytes, store: true } : { name: n, data: await zip.bytes(n) });
+      out.push(n === base + 'cover.jpg' ? { name: n, data: coverBytes, store: true } : await keep(n));
     }
     return writeZip(out);
   }
@@ -679,7 +687,7 @@ export async function addCoverToEpub(book, coverBlob) {
   const mine = new Set([base + 'ff-cover.jpg', base + 'ff-cover.xhtml', base + cssName]);
   for (const n of zip.names) {
     if (n === 'mimetype' || n === opfPath || skip.has(n) || mine.has(n)) continue;
-    out.push({ name: n, data: await zip.bytes(n) });
+    out.push(await keep(n));
   }
   out.push({ name: opfPath, data: new XMLSerializer().serializeToString(opf) });
   out.push({ name: base + 'ff-cover.jpg', data: coverBytes, store: true });
