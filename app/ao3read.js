@@ -45,6 +45,18 @@ export async function workChapters(workId) {
   return (await workPage(workId)).d;
 }
 
+// Fino a 20 fanfic con una pagina sola: la ricerca di AO3 per numero, id:(1 OR 2 OR …). Dà gli stessi dati
+// degli elenchi di AO3. Le fanfic che non trova (solo per chi ha l'accesso, nascoste, eliminate, o appena
+// pubblicate) vanno guardate una per una con workChapters. Errore 'strange' se la ricerca non risponde.
+export const BATCH = 20;
+export const searchUrl = ids => `${AO3}/works/search?work_search%5Bquery%5D=${encodeURIComponent(`id:(${ids.join(' OR ')})`)}`;
+export async function worksByIds(ids) {
+  const p = await page(searchUrl(ids));
+  // una pagina di risultati dice sempre quante ne ha trovate ("3 Found", "No results found")
+  if (!/\d\s*Found|No results found/.test(p.text('#main'))) throw new Error('strange');
+  return p.blurbs().map(li => p.blurb(li)).filter(b => b && ids.includes(b.workId)).map(b => ({ k: 'w', ...b }));
+}
+
 // Scarica il file HTML della fanfic (lo stesso del pulsante "Download" di AO3): { meta, file }
 export async function downloadWork(workId) {
   const { p, d, auth } = await workPage(workId);

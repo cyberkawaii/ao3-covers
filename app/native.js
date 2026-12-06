@@ -159,6 +159,12 @@ export async function ao3Logout() {
 }
 export const ao3SetUsername = name => { if (account) account.username = name; };
 
+// Schermo sempre acceso mentre l'app lavora su AO3 (solo app): a schermo spento Android la mette in pausa.
+// Con una versione vecchia dell'app non fa niente.
+export function keepAwake(on) {
+  try { plug('Watch')?.keepAwake?.({ on })?.catch?.(() => {}); } catch { /* non disponibile */ }
+}
+
 // Notifiche dei capitoli nuovi ad app chiusa (solo app)
 export const watch = {
   setList: o => plug('Watch')?.setList(o),

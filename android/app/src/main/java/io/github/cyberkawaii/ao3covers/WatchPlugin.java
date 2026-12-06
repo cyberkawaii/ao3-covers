@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.view.WindowManager;
 
 import androidx.core.app.NotificationManagerCompat;
 import androidx.work.Constraints;
@@ -33,6 +34,7 @@ import java.util.concurrent.TimeUnit;
  *   con enabled = false il controllo giornaliero si spegne.
  * - permission(): chiede il permesso delle notifiche (Android 13 e successivi).
  * - takeFound(): le fanfic in cui il controllo ha trovato capitoli nuovi (poi l'elenco si svuota).
+ * - keepAwake({ on }): lo schermo resta acceso mentre l'app lavora su AO3 (a schermo spento si fermerebbe).
  */
 @CapacitorPlugin(name = "Watch", permissions = {
         @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
@@ -96,6 +98,20 @@ public class WatchPlugin extends Plugin {
         }
         try { prefs().edit().putString("found", "[]").apply(); } catch (Exception ignored) { }
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        try {
+            getActivity().runOnUiThread(() -> {
+                try {
+                    if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } catch (Exception ignored) { }
+            });
+        } catch (Exception ignored) { }
+        call.resolve();
     }
 
     @PluginMethod

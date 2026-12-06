@@ -548,7 +548,7 @@ function drawHints() {
   hint.hidden = !ao3 || !checkIsOld() || !!checking() || !row.hidden;
   hint.innerHTML = '';
   if (!hint.hidden) hint.append(h('span', {}, lastCheck ? t('Last AO3 check: {when}.', { when: tr(ago(new Date(lastCheck).toLocaleDateString('sv'))) }) : 'You haven\'t checked AO3 for updates yet.'),
-    h('button', { onclick: startCheck }, 'Check now'));
+    h('button', { onclick: () => startCheck() }, 'Check now'));
 }
 // Scarica le fanfic da AO3 e ne fa l'EPUB (lo fa la scheda Copertine, in app.js)
 const makeEpubs = (workIds, opts = {}) => document.dispatchEvent(new CustomEvent('ao3c-make', { detail: { ids: workIds, ...opts } }));

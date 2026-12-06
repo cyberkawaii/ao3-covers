@@ -1,5 +1,5 @@
-﻿// Service worker: fa funzionare l'app senza rete e riceve i file dal menu "Condividi" di Android.
-const VERSION = 'copertine-v32';
+// Service worker: fa funzionare l'app senza rete e riceve i file dal menu "Condividi" di Android.
+const VERSION = 'copertine-v33';
 const SHELL = ['./', './index.html', './app.js', './epub.js', './photos.js', './covers.js', './store.js', './library.js', './bookmarklet.js', './i18n.js', './native.js', './ao3read.js', './ao3parse.js', './ao3check.js', './stats.js', './dom.js', './peek.js', './theme.js', './guide.html', './fonts/fonts.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

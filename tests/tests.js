@@ -75,6 +75,10 @@ const blurb = (id, ch, title, part) => `<li class="work blurb group"><div class=
 <ul class="tags"><li class="relationships"><a class="tag">A/B</a></li><li class="freeforms"><a class="tag">Fluff</a></li></ul><blockquote class="summary">Sum</blockquote>
 <ul class="series"><li>Part <strong>${part}</strong> of <a href="/series/999999501">Mock Series</a></li></ul>
 <dl class="stats"><dd class="language">English</dd><dd class="words">1,000</dd><dd class="chapters">${ch}</dd></dl></li>`;
+// una fanfic in una pagina della ricerca di AO3 (senza serie), e la pagina dei risultati
+const blurb1 = (id, ch, title) => blurb(id, ch, title, 1).replace(/<ul class="series">.*?<\/ul>/s, '');
+const searchPage = items => `<html><body><div id="header"></div><div id="main" class="works-search region"><h2 class="heading">Search Results</h2>
+<h3 class="heading">${(items.match(/work blurb/g) || []).length} Found</h3><ol class="work index group">${items}</ol></div></body></html>`;
 
 // questa pagina ha una sua memoria (indirizzo diverso dall'app): si parte e si finisce da vuoti
 async function wipe() { await S.clear('kv'); await S.clear('photos'); await L.reloadLibrary(); }
@@ -276,15 +280,59 @@ await test('Controllo aggiornamenti: serie prima, niente pagine doppie, capitoli
   // nella memoria ci sono anche le voci delle prove precedenti: per questa prova contano solo queste
   for (const [k] of await S.all('kv')) if (k.startsWith('lib:') && !/99999950|99999960/.test(k)) await S.del('kv', k);
   await L.reloadLibrary();
-  __ao3[Wk('999999603') + '?view_adult=true'] = { status: 200, data: workPage({ id: '999999603', title: 'Mock Three', ch: '4/?' }) };
+  // le fanfic fuori dalle serie si chiedono tutte insieme alla ricerca di AO3: la 603 c'è, la 604 no (eliminata)
+  __ao3[A.searchUrl(['999999603', '999999604'])] = { status: 200, data: searchPage(blurb1('999999603', '4/?', 'Mock Three')) };
   __ao3[Wk('999999604') + '?view_adult=true'] = { status: 404, data: '' };
   __reqs.length = 0;
   let res = null;
   await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: r => { res = r; } });
-  same(__reqs.filter(u => /99999950|99999960/.test(u)), [U('999999501') + '?page=1', Wk('999999603') + '?view_adult=true', Wk('999999604') + '?view_adult=true'], 'pagine chieste ad AO3');
+  same(__reqs.filter(u => /99999950|99999960/.test(u)), [U('999999501') + '?page=1', A.searchUrl(['999999603', '999999604']), Wk('999999604') + '?view_adult=true'], 'pagine chieste ad AO3');
   same([res.chapters, res.gone, res.fails], [2, ['Mock 999999604'], 0], 'risultato');
   const g = async id => { const x = await S.get('kv', 'lib:' + id); return [x.chaptersDone, !!x.newChapters, x.gone || '']; };
   same([await g('w999999601'), await g('w999999603'), await g('w999999604')], [[3, true, ''], [4, true, ''], [1, false, 'deleted']], 'voci dopo il controllo');
+});
+// solo queste voci in libreria (le altre si tolgono), poi il controllo: { res, halted, reqs }
+const checkOnly = async (entries, opts = {}) => {
+  for (const [k] of await S.all('kv')) if (k.startsWith('lib:')) await S.del('kv', k);
+  for (const x of entries) await S.put('kv', 'lib:' + x.id, x);
+  await L.reloadLibrary();
+  __reqs.length = 0;
+  let out = null;
+  await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: (res, halted) => { out = { res, halted }; }, ...opts });
+  return { ...out, reqs: [...__reqs] };
+};
+const wEntry = (id, extra) => ({ id: 'w' + id, title: 'Mock ' + id, authors: ['TestAuthor'], url: Wk(id), workId: id, status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: 1, thumb: '', relationships: ['A/B'], words: 1000, chaptersTotal: '?', complete: false, ...extra });
+await test('Controllo aggiornamenti: 20 fanfic per pagina, ricerca indietro, fanfic anonime, pulsante "Controlla ora"', async () => {
+  const ids = Array.from({ length: 23 }, (_, i) => String(999999611 + i));
+  const entries = ids.map(id => wEntry(id, { chaptersDone: 3 }));
+  entries[0].authors = ['Anonymous'];
+  const first = ids.slice(0, 20), rest = ids.slice(20);
+  // 611: anonima, capitolo nuovo · 612: la ricerca è indietro (2 capitoli, tu ne hai già 3) · le altre uguali
+  __ao3[A.searchUrl(first)] = { status: 200, data: searchPage(blurb1(ids[0], '4/?', 'Anon Fic').replace(/ by <a rel="author"[^>]*>[^<]*<\/a>/, '')
+    + blurb1(ids[1], '2/?', 'Late Fic') + first.slice(2).map(id => blurb1(id, '3/?', 'Same ' + id)).join('')) };
+  __ao3[A.searchUrl(rest)] = { status: 200, data: searchPage(rest.map(id => blurb1(id, '3/?', 'Same ' + id)).join('')) };
+  // il tocco su un pulsante passa un "evento" al posto dell'elenco: vuol dire tutta la libreria
+  const { res, halted, reqs } = await checkOnly(entries, { only: new MouseEvent('click') });
+  same(reqs, [A.searchUrl(first), A.searchUrl(rest)], '23 fanfic in 2 pagine');
+  same([halted, res.chapters, res.fails, res.gone], [false, 1, 0, []], 'risultato');
+  const a = await S.get('kv', 'lib:w' + ids[0]), b = await S.get('kv', 'lib:w' + ids[1]), c = await S.get('kv', 'lib:w' + ids[22]);
+  same([a.chaptersDone, !!a.newChapters, a.authors, a.title], [4, true, ['Anonymous'], 'Anon Fic'], 'anonima con capitolo nuovo');
+  same([b.chaptersDone, !!b.newChapters, b.title], [3, false, 'Mock ' + ids[1]], 'ricerca indietro: restano i tuoi dati');
+  same([c.chaptersDone, !!c.newChapters, c.title], [3, false, 'Same ' + ids[22]], 'dati aggiornati, niente capitoli nuovi');
+});
+await test('Controllo aggiornamenti: se la ricerca di AO3 non risponde, una per una', async () => {
+  const id = '999999641';
+  __ao3[A.searchUrl([id])] = { status: 200, data: '<html><body><div id="header"></div><div id="main"><p>Search is resting.</p></div></body></html>' };
+  __ao3[Wk(id) + '?view_adult=true'] = { status: 200, data: workPage({ id, title: 'Alone', ch: '5/?' }) };
+  const { res, halted, reqs } = await checkOnly([wEntry(id, { chaptersDone: 4 })]);
+  same(reqs, [A.searchUrl([id]), Wk(id) + '?view_adult=true'], 'pagine chieste');
+  same([halted, res.chapters, (await S.get('kv', 'lib:w' + id)).chaptersDone], [false, 1, 5], 'letta dalla sua pagina');
+});
+await test('Controllo aggiornamenti: senza rete si ferma subito (non va avanti per ore)', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => String(999999651 + i));   // nessuna pagina: AO3 finto risponde 503
+  const { halted, reqs } = await checkOnly(ids.map(id => wEntry(id, { chaptersDone: 1 })));
+  same([halted, reqs.length], [true, 4], 'fermo dopo 4 tentativi');
+  check(/AO3/.test(document.getElementById('libImportStatus').textContent), 'manca il messaggio');
 });
 await test('Statistiche: numeri, grafici e tocco su una ship', async () => {
   const lib = [
