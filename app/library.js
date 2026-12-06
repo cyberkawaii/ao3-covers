@@ -1067,14 +1067,28 @@ export async function addFromHash(json) {
 
 /* ---------- controllo degli aggiornamenti e importazione dalle tue liste (solo app, in ao3check.js) ---------- */
 // only: solo queste fanfic (per esempio quelle segnalate dalla notifica)
+// Se il controllo di prima si era fermato a metà (AO3 ha chiesto di rallentare, o l'hai fermato tu), entro un
+// giorno si riparte da lì: le fanfic già controllate non si chiedono di nuovo ad AO3.
+const RESUME_FOR = 86400000;
 export async function startCheck(only = null) {
+  if (!Array.isArray(only)) only = null;
   await ensureLoaded();
+  const started = Date.now();
+  const before = Number(await store.get('kv', 'checkResume').catch(() => 0)) || 0;
+  const since = !only && before && started - before < RESUME_FOR ? before : 0;
   await checkUpdates({
-    lib: () => lib, save, importAo3, seriesNum, only,
-    onDone: async (res, halted) => {
-      if (!halted && !only) { lastCheck = Date.now(); await store.put('kv', 'lastCheck', lastCheck).catch(() => {}); }
+    lib: () => lib, save, importAo3, seriesNum, only, since,
+    onDone: async (res, halted, stopped) => {
+      if (!only) {
+        if (halted || stopped) await store.put('kv', 'checkResume', since || started).catch(() => {});
+        else {
+          lastCheck = Date.now();
+          await store.put('kv', 'lastCheck', lastCheck).catch(() => {});
+          await store.del('kv', 'checkResume').catch(() => {});
+        }
+      }
       if (res.chapters || res.newFics) ui.status = 'WIP';
-      if (!$('library').hidden) drawList();
+      if ($('library') && !$('library').hidden) drawList();
     }
   });
 }

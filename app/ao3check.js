@@ -2,31 +2,51 @@
 // Fanfic: capitoli nuovi, dati aggiornati, eliminate o nascoste. Serie: fanfic nuove. Si può fermare.
 // Per fare presto le fanfic si chiedono ad AO3 a gruppi di 20 (una pagina della ricerca di AO3): solo quelle
 // che la ricerca non trova si guardano una per una. Mentre controlla, lo schermo resta acceso.
+// Se AO3 chiede di rallentare si aspetta quanto dice AO3 e si va più piano; se ci si ferma prima della fine,
+// il controllo dopo riparte da dove era rimasto (since: le fanfic controllate da allora si saltano).
 // I dati della libreria arrivano da library.js: lib() = l'elenco attuale, save e importAo3 per salvare.
 import { t, tr } from './i18n.js';
 import { workChapters, seriesData, listPage, worksByIds, BATCH } from './ao3read.js';
 import { keepAwake } from './native.js';
 
 const $ = id => document.getElementById(id);
-const PACE = 4000;          // una pagina ogni 4 secondi: AO3 non si accorge nemmeno di noi
-const PAGE_TIME = PACE + 2000;   // con il tempo che AO3 ci mette a rispondere (per dire quanto manca)
+// pace: pausa tra una pagina e l'altra (AO3 limita le pagine per telefono, la ricerca ancora di più);
+// second: un secondo delle attese. Le prove automatiche li accorciano.
+export const timing = { pace: 6000, second: 1000 };
+const ANSWER = 2000;        // più o meno il tempo che AO3 ci mette a rispondere (per dire quanto manca)
 let checking = null;
 // pausa che finisce prima se tocchi "Ferma"
 const sleep = async ms => { for (let t0 = Date.now(); Date.now() - t0 < ms && !checking?.stop;) await new Promise(r => setTimeout(r, 300)); };
 export const isChecking = () => !!checking;
+// AO3 chiede di rallentare (errore 429): si aspetta quanto dice AO3 (se non lo dice, 1 minuto e mezzo, poi 3,
+// poi 5), con il conto alla rovescia. false = meglio fermarsi (troppe volte di fila, o un'attesa troppo lunga).
+async function waitForAo3(err, n, st) {
+  const ask = +err.retryAfter || 0;
+  if (n > 3 || ask > 600) return false;
+  const secs = ask ? Math.max(ask, 30) + 5 : [90, 180, 300][n - 1];
+  for (let end = Date.now() + secs * timing.second; Date.now() < end && !checking?.stop;) {
+    const left = Math.ceil((end - Date.now()) / timing.second);
+    st.textContent = t('AO3 asked to slow down: I\'ll go on in {time}. Keep the app open.', { time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') });
+    await new Promise(r => setTimeout(r, Math.min(timing.second, 1000)));
+  }
+  return !checking?.stop;
+}
 // only: un elenco di numeri di fanfic da controllare (le altre no, e niente serie)
-export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, only = null }) {
+// since: si salta quello che è già stato controllato da allora (il controllo di prima si era fermato a metà)
+export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, only = null, since = 0 }) {
   if (checking) return;
   if (!Array.isArray(only)) only = null;   // per esempio il tocco di un pulsante: vuol dire tutta la libreria
   const st = $('libImportStatus'), stop = $('libCheckStop');
   // Prima le serie: la pagina di una serie dice già come stanno tutte le sue fanfic, che così non si
   // chiedono ad AO3 un'altra volta. Poi le fanfic non complete e quelle salvate solo come link, poi le altre
   // (per avere i dati aggiornati e sapere se ci sono ancora).
-  const works = lib().filter(e => e.kind !== 'series' && e.workId && (!only || only.includes(e.workId)));
-  const series = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url));
+  const allWorks = lib().filter(e => e.kind !== 'series' && e.workId && (!only || only.includes(e.workId)));
+  const allSeries = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url));
+  if (!allSeries.length && !allWorks.length) { st.textContent = tr('There\'s nothing from AO3 to check in your library.'); return; }
+  const todo = e => !(since && e.checked >= since);
+  const works = allWorks.filter(todo), series = allSeries.filter(todo);
   const wip = e => e.complete === false || e.stub;
   const queue = [...works.filter(wip), ...works.filter(e => !wip(e))];
-  if (!series.length && !queue.length) { st.textContent = tr('There\'s nothing from AO3 to check in your library.'); return; }
   checking = { stop: false };
   stop.hidden = false;
   keepAwake(true);
@@ -34,11 +54,13 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
   const covered = new Set();   // fanfic già viste nella pagina della loro serie
   const singles = [];          // fanfic da guardare una per una (la ricerca non le ha trovate)
   let si = 0, wi = 0, again = null, useSearch = true, searchFails = 0;
-  let bad = 0, slowDowns = 0, halted = false, stopped = false;
+  let bad = 0, slowDowns = 0, halted = false, stopped = false, pace = timing.pace;
+  // controllata: si segna quando (per ripartire da qui se ci si ferma) e se non è più su AO3
   const mark = async (e, gone) => {
     const now = lib().find(x => x.id === e.id);
-    if (!now || (now.gone || '') === gone) return;
+    if (!now) return;
     if (gone) now.gone = gone; else delete now.gone;
+    now.checked = Date.now();
     await save(now);
   };
   // una fanfic con i dati appena letti da AO3
@@ -65,7 +87,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
     for (let step; !checking.stop && (step = again || next());) {
       again = null;
       st.textContent = t('Checking AO3… {n} of {total} (about {min} min left). Keep the app open.',
-        { n: Math.min(total, si + wi - singles.length), total, min: Math.ceil((pagesLeft() + 1) * PAGE_TIME / 60000) });
+        { n: Math.min(total, si + wi - singles.length), total, min: Math.ceil((pagesLeft() + 1) * (pace + ANSWER) / 60000) });
       try {
         if (step.kind === 'b') {
           let found = null;
@@ -76,7 +98,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
             singles.push(...step.batch);
             if (++searchFails >= 2) useSearch = false;
             if (++bad >= 4) { st.textContent = tr('AO3 isn\'t answering normally right now: I stopped. Try again later.'); halted = true; break; }
-            await sleep(PACE);
+            await sleep(pace);
             continue;
           }
           const byId = new Map(found.map(d => [d.workId, d]));
@@ -111,10 +133,11 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
       } catch (err) {
         const m = String(err.message || ''), e = step.e;
         if (/slow down|HTTP 429/i.test(m)) {
-          // AO3 chiede di rallentare: pausa lunga, poi si riprova lo stesso passo (o ci si ferma)
-          if (++slowDowns > 2) { st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.'); halted = true; break; }
-          st.textContent = tr('AO3 asked to slow down: I\'ll wait a minute and a half, then go on.');
-          await sleep(90000); again = step; continue;
+          // AO3 chiede di rallentare: si aspetta, poi si riprova lo stesso passo andando più piano (o ci si ferma)
+          pace = Math.min(pace * 2, 30 * timing.second);
+          if (await waitForAo3(err, ++slowDowns, st)) { again = step; continue; }
+          if (!checking.stop) { st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.'); halted = true; }
+          break;
         }
         if (e && (/HTTP 404/.test(m) || m === 'notfound')) { await mark(e, m === 'notfound' ? 'hidden' : 'deleted'); res.gone.push(e.title); bad = 0; }
         else if (e && m === 'login') { await mark(e, 'login'); res.login++; bad = 0; }
@@ -124,7 +147,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
           if (++bad >= 4) { st.textContent = tr('AO3 isn\'t answering normally right now: I stopped. Try again later.'); halted = true; break; }
         }
       }
-      await sleep(PACE);
+      await sleep(pace);
     }
   } catch (err) {
     console.warn('check failed', err);
@@ -144,7 +167,8 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
     if (res.fails) parts.push(t('{n} couldn\'t be checked: try again later.', { n: res.fails }));
     st.textContent = (stopped ? tr('Check stopped.') + ' ' : '') + parts.join(' ');
   }
-  await onDone(res, halted);
+  if ((halted || stopped) && !only) st.textContent += ' ' + tr('Next time I\'ll go on from where I stopped.');
+  await onDone(res, halted, stopped);
 }
 // "Ferma il controllo"
 export const stopCheck = () => { if (checking) checking.stop = true; };
@@ -165,9 +189,11 @@ export async function importPages(kind, onPage, maxPages = 150) {
       try { d = await listPage(kind, n); }
       catch (err) {
         const m = String(err.message || '');
-        if (/slow down|HTTP 429/i.test(m) && ++slowDowns <= 2) {
-          st.textContent = tr('AO3 asked to slow down: I\'ll wait a minute and a half, then go on.');
-          await sleep(90000); n--; continue;
+        if (/slow down|HTTP 429/i.test(m)) {
+          if (await waitForAo3(err, ++slowDowns, st)) { n--; continue; }
+          if (checking.stop) break;
+          st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.');
+          return;
         }
         st.textContent = m === 'login' ? tr('AO3 logged you out: log in again from the Library tools (the three dots).')
           : tr('AO3 isn\'t answering normally right now: I stopped. Try again later.');
@@ -176,7 +202,7 @@ export async function importPages(kind, onPage, maxPages = 150) {
       await onPage(d);
       pages = n; slowDowns = 0;
       if (!d.more) break;
-      await sleep(PACE);
+      await sleep(timing.pace);
     }
     st.textContent = (checking.stop ? tr('Import stopped.') + ' ' : '') + t('{n} pages read from AO3.', { n: pages });
   } finally {

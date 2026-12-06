@@ -270,6 +270,8 @@ await test('Segnalibro (italiano e inglese): legge le stesse cose dell\'app Andr
   }
 });
 
+// le pause tra una pagina e l'altra (e i "secondi" delle attese) qui sono cortissime
+CK.timing.pace = 30; CK.timing.second = 10;
 await test('Controllo aggiornamenti: serie prima, niente pagine doppie, capitoli nuovi ed eliminate', async () => {
   const e = (id, extra) => ({ id: 'w' + id, title: 'Mock ' + id, authors: ['TestAuthor'], url: Wk(id), workId: id, status: 'For Later', stars: 0, note: '', chapter: 0, queue: null, added: 1, thumb: '', relationships: ['A/B'], words: 1000, ...extra });
   await S.put('kv', 'lib:s:999999501', { id: 's:999999501', kind: 'series', title: 'Mock Series', url: U('999999501'), authors: ['TestAuthor'], works: [{ id: 'w999999601' }, { id: 'w999999602' }], status: 'Reading', stars: 0, note: '', added: 1, thumb: '', relationships: ['A/B'], complete: false, chaptersDone: 2, chaptersTotal: '2' });
@@ -333,6 +335,41 @@ await test('Controllo aggiornamenti: senza rete si ferma subito (non va avanti p
   const { halted, reqs } = await checkOnly(ids.map(id => wEntry(id, { chaptersDone: 1 })));
   same([halted, reqs.length], [true, 4], 'fermo dopo 4 tentativi');
   check(/AO3/.test(document.getElementById('libImportStatus').textContent), 'manca il messaggio');
+});
+await test('Controllo aggiornamenti: AO3 chiede di rallentare → aspetta quanto dice AO3 (con il conto alla rovescia), poi continua', async () => {
+  const id = '999999661', url = A.searchUrl([id]);
+  const ok = { status: 200, data: searchPage(blurb1(id, '3/?', 'Patient')) };
+  let n = 0;
+  Object.defineProperty(__ao3, url, { configurable: true, get: () => ++n === 1 ? { status: 429, headers: { 'Retry-After': '40' }, data: '' } : ok });
+  const st = document.getElementById('libImportStatus'), seen = [];
+  const mo = new MutationObserver(() => seen.push(st.textContent));
+  mo.observe(st, { childList: true, characterData: true, subtree: true });
+  const t0 = Date.now();
+  const { res, halted, reqs } = await checkOnly([wEntry(id, { chaptersDone: 2 })]);
+  mo.disconnect();
+  same(reqs, [url, url], 'la stessa pagina, due volte');
+  same([halted, res.chapters], [false, 1], 'risultato');
+  check(seen.some(s => /0:4\d/.test(s)), 'manca il conto alla rovescia: ' + seen.slice(0, 3).join(' | '));
+  check(Date.now() - t0 >= 45 * CK.timing.second, 'non ha aspettato quanto chiesto da AO3');
+});
+await test('Controllo aggiornamenti: fermato a metà, la volta dopo riparte da dove era rimasto', async () => {
+  const ids = Array.from({ length: 25 }, (_, i) => String(999999671 + i)), first = ids.slice(0, 20), rest = ids.slice(20);
+  await S.del('kv', 'checkResume');
+  for (const [k] of await S.all('kv')) if (k.startsWith('lib:')) await S.del('kv', k);
+  for (const id of ids) await S.put('kv', 'lib:w' + id, wEntry(id, { chaptersDone: 1 }));
+  await L.reloadLibrary();
+  __ao3[A.searchUrl(first)] = { status: 200, data: searchPage(first.map(id => blurb1(id, '1/?', 'R ' + id)).join('')) };
+  __ao3[A.searchUrl(rest)] = { status: 429, headers: { 'retry-after': '9999' }, data: '' };   // attesa troppo lunga: si ferma
+  __reqs.length = 0;
+  await L.startCheck();
+  same(__reqs, [A.searchUrl(first), A.searchUrl(rest)], 'prima volta');
+  check(await S.get('kv', 'checkResume') > 0, 'non ha segnato da dove ripartire');
+  check(/riparto|go on from where/.test(document.getElementById('libImportStatus').textContent), 'non dice che la prossima volta riparte da lì');
+  __ao3[A.searchUrl(rest)] = { status: 200, data: searchPage(rest.map(id => blurb1(id, '2/?', 'R ' + id)).join('')) };
+  __reqs.length = 0;
+  await L.startCheck();
+  same(__reqs, [A.searchUrl(rest)], 'seconda volta: solo le 5 che mancavano');
+  same([await S.get('kv', 'checkResume'), (await S.get('kv', 'lib:w' + rest[0])).chaptersDone], [undefined, 2], 'finito e aggiornato');
 });
 await test('Statistiche: numeri, grafici e tocco su una ship', async () => {
   const lib = [

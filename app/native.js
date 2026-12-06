@@ -126,7 +126,14 @@ export async function fetchText(url, { auth = false } = {}) {
       headers: { 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en' }
     }));
   if (auth && r.status === 401) { if (account) account.expired = true; throw new Error('login'); }
-  if (r.status === 429) throw new Error('AO3 is asking to slow down: try again in a few minutes.');
+  if (r.status === 429) {
+    // AO3 dice anche quanti secondi aspettare (Retry-After)
+    const err = new Error('AO3 is asking to slow down: try again in a few minutes.');
+    const ra = Object.entries(r.headers || {}).find(([k]) => k.toLowerCase() === 'retry-after')?.[1];
+    const secs = parseInt(Array.isArray(ra) ? ra[0] : ra, 10);
+    if (secs > 0) err.retryAfter = secs;
+    throw err;
+  }
   if (r.status >= 400) throw new Error('HTTP ' + r.status);
   return typeof r.data === 'string' ? r.data : String(r.data || '');
 }
