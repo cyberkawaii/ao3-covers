@@ -150,6 +150,19 @@ await test('Cambio copertina: tutti gli altri file del libro restano identici', 
   same(diff, [], 'file cambiati');
   same(after.zip.names.length, before.zip.names.length, 'numero di file');
 });
+await test('HTML di AO3 con un solo personaggio/tag/collezione, caratteri invisibili e titoli col punto', async () => {
+  const extra = '<dt>Character:</dt><dd><a>Solo Char</a></dd><dt>Additional Tag:</dt><dd><a>One Tag</a></dd><dt>Collection:</dt><dd><a>One Coll</a></dd>';
+  const raw = aoHtml({ title: '...and they\x0b were roommates', id: '999999099', series: extra }).replace('First chapter text.', 'First\x0c chapter\x0b text.');
+  const b = await E.readBook(new File([raw], 'solo.html', { type: 'text/html' }));
+  same([b.meta.characters, b.meta.freeform, b.meta.collections], [['Solo Char'], ['One Tag'], ['One Coll']], 'tag al singolare');
+  const blob = await E.buildEpubFromHtml([b], { ...b.meta, summary: '' }, await jpeg('#ff0000'), { embedImages: false });
+  const bk = await E.readEpub(new File([blob], 'x.epub'));
+  const cap = new DOMParser().parseFromString(await bk.zip.text('OEBPS/cap01.xhtml'), 'application/xhtml+xml');
+  check(!cap.querySelector('parsererror'), 'capitolo non valido XML dopo pulizia caratteri invisibili');
+  const fn = E.fileNameFor({ title: '...and they were roommates', authors: ['TestAuthor'] });
+  check(!fn.startsWith('.') && fn.endsWith('.epub'), 'nome file nascosto: ' + fn);
+  same(E.fileNameFor({ title: '...', authors: [] }), 'Anonymous.epub', 'titolo di soli punti');
+});
 
 group('Libreria');
 const U = id => 'https://archiveofourown.org/series/' + id, Wk = id => 'https://archiveofourown.org/works/' + id;
@@ -195,6 +208,12 @@ await test('Fanfic salvata solo come link: i dati arrivano, le tue scelte restan
   const x = await S.get('kv', 'lib:w999999161');
   same([x.title, x.stub, x.status, x.note, x.chaptersDone, x.complete], ['Real Title', false, 'On Hold', 'aspetto', 3, false], 'fanfic completata');
 });
+await test('Serie senza fanfic visibili: non va in errore e tiene le fanfic che c\'erano già', async () => {
+  await paste({ k: 's', name: 'Quiet Series', url: U('999999108'), works: [work('999999181', '999999108', 'Quiet Series')] });
+  await paste({ k: 's', name: 'Quiet Series', url: U('999999108'), works: [] });
+  const s = await S.get('kv', 'lib:s:999999108');
+  same([s.title, s.works.length], ['Quiet Series', 1], 'serie integra');
+});
 
 group('Backup');
 await test('Backup costruito una foto alla volta: file valido, si ripristina tutto', async () => {
@@ -210,6 +229,16 @@ await test('Backup costruito una foto alla volta: file valido, si ripristina tut
   await wipe();
   const r = await S.importBackup(new File([blob], 'backup.json'));
   same([r.foto, (await S.get('kv', 'lib:w999999171')).title, (await S.get('photos', 'test:b')).size], [2, 'Backup fic', p2.size], 'ripristinato');
+  // chiavi con caratteri speciali e formato formattato a mano (con spazi/a capo)
+  await S.put('photos', 'k:"a,\\b]', p1);
+  const blob2 = await S.exportBackup();
+  await wipe();
+  const r2 = await S.importBackup(new File([blob2], 'backup2.json'));
+  same([r2.foto, (await S.get('photos', 'k:"a,\\b]')).size], [3, p1.size], 'chiave speciale ripristinata a pezzi');
+  const pretty = JSON.stringify(JSON.parse(await blob2.text()), null, 2);
+  await wipe();
+  const r3 = await S.importBackup(new File([pretty], 'pretty.json'));
+  same([r3.foto, (await S.get('photos', 'k:"a,\\b]')).size], [3, p1.size], 'formato formattato ripristinato');
   await wipe();
 });
 await test('File grandi verso Android a pezzi da 3 MB, senza perdere un byte', async () => {
@@ -344,9 +373,11 @@ await test('Controllo aggiornamenti: solo fanfic non complete e serie non segnat
   same(first.reqs, [surl], 'prima volta: la serie (non si sa ancora se è completa), niente fanfic complete');
   same((await S.get('kv', 'lib:s:' + sid)).seriesDone, true, 'serie segnata come completa');
   __reqs.length = 0;
-  await CK.checkUpdates({ lib: L.libraryEntries, save: L.saveEntry, importAo3: L.importAo3, seriesNum: L.seriesNum, onDone: () => {} });
+  await S.put('kv', 'lastCheck', 0); await L.reloadLibrary();
+  await L.startCheck();
   same(__reqs, [], 'seconda volta: niente da chiedere ad AO3');
   check(/complete/i.test(document.getElementById('libImportStatus').textContent), 'manca il messaggio "tutte complete"');
+  check(!L.checkIsOld(), 'la data dell\'ultimo controllo va aggiornata anche se tutte sono complete');
 });
 await test('Controllo aggiornamenti: AO3 chiede di rallentare → aspetta quanto dice AO3 (con il conto alla rovescia), poi continua', async () => {
   const id = '999999661', url = A.searchUrl([id]);
@@ -438,6 +469,11 @@ await test('Elenchi "da leggere" e abbonamenti', async () => {
   const later = await A.listPage('later', 1), subs = await A.listPage('subscriptions', 1);
   same([later.works.map(w => [w.title, w.complete]), later.more], [[['Later One', false]], false], 'da leggere');
   same([subs.works.length, subs.links], [0, ['https://archiveofourown.org/works/999999811', 'https://archiveofourown.org/series/999999911']], 'abbonamenti');
+  // fanfic anonima negli elenchi di AO3
+  const anonBlurb = blurb1('999999819', '1/1', 'Secret').replace(/<a rel="author"[^>]*>[^<]*<\/a>/, 'Anonymous');
+  __ao3[A.searchUrl(['999999819'])] = { status: 200, data: searchPage(anonBlurb) };
+  const found = await A.worksByIds(['999999819']);
+  same(found[0]?.authors, ['Anonymous'], 'autore anonimo negli elenchi');
 });
 await test('Segnalibro su una pagina di elenco: prende tutte le fanfic della pagina', async () => {
   const code = B.bookmarkletCode('https://example.test/app/', 'it');
@@ -456,6 +492,7 @@ await test('Filtri: lunghezza, solo complete, rating, in coda non iniziate', asy
   check(L.passesFilters({ words: 5000, complete: true, ratingShort: 'T' }, f), 'corta, completa, T');
   check(!L.passesFilters({ words: 20000, complete: true, ratingShort: 'T' }, f), 'troppo lunga');
   check(!L.passesFilters({ words: 5000, complete: false, ratingShort: 'T' }, f), 'non completa');
+  check(!L.passesFilters({ words: 0, complete: true, stub: true, ratingShort: '' }, { len: '', complete: true, ratings: [], notStarted: false }), 'solo link non conta come completa');
   check(!L.passesFilters({ words: 5000, complete: true, ratingShort: 'E' }, f), 'rating diverso');
   const ns = { len: '', complete: false, ratings: [], notStarted: true };
   check(L.passesFilters({ queue: 1, chapter: 0, status: 'For Later' }, ns) && !L.passesFilters({ queue: 1, chapter: 3, status: 'Reading' }, ns), 'in coda non iniziate');
@@ -515,6 +552,9 @@ await test('Nome della ship sulla copertina (se l\'opzione è attiva)', async ()
   const on = C.render(document.createElement('canvas'), C.TEMPLATES[0], meta, ph, { badgeShip: true }, {}).toDataURL();
   const off = C.render(document.createElement('canvas'), C.TEMPLATES[0], meta, ph, { badgeShip: false }, {}).toDataURL();
   check(on !== off, 'la scritta non compare');
+  // tutte le etichette insieme (larghe) e titolo lungo senza spazi: si disegna senza errori
+  const bigMeta = { title: 'SupercalifragilisticexpialidociousTitleWithoutSpaces', authors: ['TestAuthor'], shipName: 'VeryLongShipNameHere', ratingShort: 'E', complete: false, words: 125000, series: { name: 'Mock Series', index: 3 } };
+  for (const t of C.TEMPLATES) C.render(document.createElement('canvas'), t, bigMeta, ph, { badgeShip: true, badgeRating: true, badgeWip: true, badgeWords: true }, {});
 });
 await test('Indice dell\'EPUB: segno al primo capitolo non letto, testo invariato', async () => {
   const b = await E.readBook(htmlFile());

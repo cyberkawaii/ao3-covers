@@ -1,10 +1,10 @@
 import { readBook, buildEpubFromHtml, addCoverToEpub, fileNameFor, libraryInfo, absAo3, unpackAppEpub, RATING_SHORT, MOST_EXPLICIT_FIRST } from './epub.js';
-import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, thumbUrl, forgetImages } from './photos.js';
+import { parseShip, groupName, shipKey, findPhotos, findShipName, searchLinks, loadImage, loadBlobImage, clearPhotoAnswers, thumbUrl, forgetImages } from './photos.js';
 import { W, H, TEMPLATES, COLORS, TITLE_FONTS, PHOTO_FX, TITLE_SIZES, TITLE_CASES, render, renderPhotoThumb, einkPreview, toJpeg, fontsReady } from './covers.js';
 import * as store from './store.js';
 import { initLibrary, showLibrary, showStats, addBook, saveSeries, setThumb, libId, addFromHash, addFromShare, reloadLibrary,
   importAo3, markEpubMade, readUpTo, watchList, onLibraryChange, startCheck, checkIsOld, isCheckRunning } from './library.js';
-import { isNative, saveOrDownload, readClipboard, onShared, deliver, readestInstalled, fetchLink, saveBackupFile, watch } from './native.js';
+import { isNative, saveOrDownload, readClipboard, writeClipboard, onShared, deliver, readestInstalled, fetchLink, saveBackupFile, watch } from './native.js';
 import { ao3Link, downloadWork } from './ao3read.js';
 import { bookmarkletCode } from './bookmarklet.js';
 import { setupPeek } from './peek.js';
@@ -114,7 +114,7 @@ function makeJobs() {
       parts.sort((a, b) => a.meta.series.index - b.meta.series.index);
       const f = parts[0].meta;
       const meta = {
-        ...f, title: name, mergedSeries: true, workId: '', url: parts[0].meta.series.url || '',
+        ...f, title: name, mergedSeries: true, workId: '', url: absAo3(parts[0].meta.series.url || ''),
         authors: [...new Set(parts.flatMap(p => p.meta.authors))],
         series: { name, index: 1 }, summary: `Complete series: ${parts.map(p => p.meta.title).join(' · ')}`,
         words: parts.reduce((s, p) => s + p.meta.words, 0), complete: parts.every(p => p.meta.complete),
@@ -153,7 +153,7 @@ async function resolvePhoto(c) {
   if (c.kind === 'user') {
     const blob = await store.get('photos', c.id);
     if (!blob) throw new Error('Photo not found');
-    imgs = [await loadImage(URL.createObjectURL(blob))];
+    imgs = [await loadBlobImage(blob)];
   } else imgs = await Promise.all(c.imgs.map(i => loadImage(i.url)));
   const adj = imgs.map((_, i) => ({ zoom: 1, fx: 0.5, fy: 0.28, flip: false, ...(c.adj?.[i] || {}) }));
   return { imgs, adj };
@@ -234,11 +234,44 @@ function addPhotoCard(c, { first = false, select = false, slot = 0 } = {}) {
     let imgs;
     try { imgs = await resolvePhoto(c); } catch { b.classList.add('failed'); span.textContent = tr('couldn\'t load: tap to retry'); return; }
     span.textContent = was;
-    rail.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    rail.querySelectorAll('.photo-pick, :scope > button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     pick(slot, c, imgs);
   };
-  if (first) rail.prepend(b); else rail.append(b);
+  let item = b;
+  if (c.kind === 'user') {
+    b.className = 'photo-pick';
+    const wrap = document.createElement('div');
+    wrap.className = 'photo-wrap';
+    const rm = document.createElement('button');
+    rm.className = 'rm-photo';
+    rm.textContent = '×';
+    rm.title = 'Remove this photo';
+    rm.setAttribute('aria-label', 'Remove this photo');
+    rm.onclick = async ev => {
+      ev.stopPropagation();
+      if (!window.confirm(t('Remove this saved photo?'))) return;
+      await removeUserPhoto(slot, c.id, wrap);
+    };
+    wrap.append(b, rm);
+    item = wrap;
+  }
+  if (first) rail.prepend(item); else rail.append(item);
   loadThumb();
+}
+async function removeUserPhoto(slot, id, el) {
+  const sl = cur?.slots[slot];
+  if (sl) sl.cands = sl.cands.filter(x => !(x.kind === 'user' && x.id === id));
+  el?.remove();
+  if (cur?.pick[slot]?.c?.kind === 'user' && cur.pick[slot].c.id === id) { cur.pick[slot] = null; combine(); }
+  try {
+    if (sl?.key) {
+      const list = ((await store.get('kv', 'shipUser:' + sl.key)) || []).filter(x => x !== id);
+      await store.put('kv', 'shipUser:' + sl.key, list);
+      const mem = await store.get('kv', 'ship:' + sl.key);
+      if (mem?.kind === 'user' && mem.id === id) await store.del('kv', 'ship:' + sl.key);
+    }
+    await store.del('photos', id);
+  } catch { /* memoria non disponibile */ }
 }
 // Per le schede: foto piccole (si scaricano in fretta anche sul telefono)
 async function resolveThumb(c) {
@@ -731,9 +764,9 @@ async function useUserPhoto(slot, f) {
   } catch { /* se la memoria non c'è, la foto vale solo per ora */ }
   const c = { kind: 'user', id, tag: 'Your photo' };
   addPhotoCard(c, { first: true, select: true, slot });
-  $(RAIL[slot]).querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', String(i === 0)));
+  $(RAIL[slot]).querySelectorAll('.photo-pick, :scope > button').forEach((x, i) => x.setAttribute('aria-pressed', String(i === 0)));
   try {
-    pick(slot, c, { imgs: [await loadImage(URL.createObjectURL(f))], adj: [{ zoom: 1, fx: 0.5, fy: 0.28, flip: false }] });
+    pick(slot, c, { imgs: [await loadBlobImage(f)], adj: [{ zoom: 1, fx: 0.5, fy: 0.28, flip: false }] });
   } catch { /* immagine non leggibile */ }
 }
 $('userPhotoIn').onchange = userPhoto(0);
@@ -745,7 +778,7 @@ $('shipNameIn').onchange = e => {
   setShipName(n);
   store.put('kv', 'shipName:' + cur.key, n).catch(() => {});
 };
-$('shipSearchBtn').onclick = () => { $('shipNameIn').onchange({ target: $('shipNameIn') }); searchPhotos(); };
+$('shipSearchBtn').onclick = () => { $('shipNameIn').onchange({ target: $('shipNameIn') }); clearPhotoAnswers(); searchPhotos(); };
 
 /* ---------- eventi ---------- */
 $('fileIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
@@ -823,7 +856,16 @@ $('summaryHome').onclick = goHome;
 // Se una fanfic ha già una copertina, l'EPUB nuovo si fa subito con quella (opzione "Aggiorna subito");
 // alla fine, con l'opzione "Manda a Readest", gli EPUB fatti così vanno direttamente a Readest.
 let sendAllAfter = false;
-async function makeFromAo3(ids) {
+const ao3Why = msg => {
+  const m = String(msg || '');
+  if (m === 'notfound') return tr('it may have been deleted or hidden');
+  if (m === 'nodownload') return tr('AO3 didn\'t show a download link');
+  if (m === 'strange') return tr('AO3 didn\'t answer normally');
+  if (m === 'timeout') return tr('the connection timed out');
+  if (/slow down|HTTP 429/i.test(m)) return tr('AO3 asked to slow down');
+  return tr(m);
+};
+async function makeFromAo3(ids, { manual = false } = {}) {
   if (!isNative || !ids.length) return;
   goHome();
   const files = [];
@@ -840,7 +882,7 @@ async function makeFromAo3(ids) {
       li.className = 'err';
       li.textContent = e.message === 'login'
         ? t('AO3 fic {id}: only people logged in to AO3 can download it. Log in from the Library tools (the three dots), then try again.', { id })
-        : t('AO3 fic {id}: I couldn\'t download it ({why}). Try again later.', { id, why: e.message });
+        : t('AO3 fic {id}: I couldn\'t download it ({why}). Try again later.', { id, why: ao3Why(e.message) });
     }
     if (i < ids.length - 1) await new Promise(r => setTimeout(r, 3000));   // senza fretta: AO3 rallenta chi chiede troppe pagine
   }
@@ -849,10 +891,10 @@ async function makeFromAo3(ids) {
   if (!books.length) return;
   await fontsReady();
   jobs = makeJobs();
-  sendAllAfter = true;
-  if (jobs.length) startJob(0);
+  sendAllAfter = !manual;
+  if (jobs.length) startJob(0, { manual });
 }
-document.addEventListener('ao3c-make', e => makeFromAo3(e.detail?.ids || []));
+document.addEventListener('ao3c-make', e => makeFromAo3(e.detail?.ids || [], { manual: !!e.detail?.manual }));
 $('exportBtn').onclick = async () => {
   try {
     const r = await download(new File([await store.exportBackup()], `ao3-covers-backup-${new Date().toLocaleDateString('sv')}.json`));
@@ -866,7 +908,9 @@ $('importIn').onchange = async e => {
   if (!f) return;
   try {
     const r = await store.importBackup(f);
+    await loadOpts();        // anche le opzioni ripristinate si aggiornano subito
     await reloadLibrary();   // la libreria ripristinata si vede subito
+    syncWatch();
     $('backupStatus').textContent = `Restored ${r.scelte} choices and ${r.foto} photos.`;
   }
   catch (err) { $('backupStatus').textContent = err.message; }
@@ -936,7 +980,10 @@ function wireGuide() {
     const code = bookmarkletCode(appUrl, getLang());
     const out = b.parentElement.querySelector('.bm-status');
     const it = getLang() === 'it';
-    try { await navigator.clipboard.writeText(code); out.textContent = it ? 'Codice copiato ✓' : 'Code copied ✓'; }
+    try {
+      if (isNative) await writeClipboard(code); else await navigator.clipboard.writeText(code);
+      out.textContent = it ? 'Codice copiato ✓' : 'Code copied ✓';
+    }
     catch {
       const ta = b.parentElement.parentElement.querySelector('textarea.bm-code');
       ta.hidden = false; ta.value = code; ta.select();
@@ -955,14 +1002,17 @@ function wireGuide() {
     const link = text && !files.length ? ao3Link(text) : null;
     if (link?.kind === 'w') { await makeFromAo3([link.id]); return; }
     if (link) { showTab('lib'); await addFromShare(text); return; }
-    const imgs = files.filter(f => f.type.startsWith('image/')), docs = files.filter(f => !f.type.startsWith('image/'));
+    const isImg = f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(f.name || '');
+    const imgs = files.filter(isImg), docs = files.filter(f => !isImg(f));
     if (imgs.length) {
-      if (cur && inWork) { showTab('covers'); showStep('photo'); await useUserPhoto(0, imgs[0]); }
-      else { showTab('covers'); const li = document.createElement('li'); li.textContent = tr('To use a shared photo, first open a fic and start making its cover, then share the photo again.'); $('queue').append(li); }
+      if (cur && inWork) {
+        const slot = cur.two && cur.pick[0] && !cur.pick[1] ? 1 : 0;
+        showTab('covers'); showStep('photo'); await useUserPhoto(slot, imgs[0]);
+      } else { showTab('covers'); const li = document.createElement('li'); li.textContent = tr('To use a shared photo, first open a fic and start making its cover, then share the photo again.'); $('queue').append(li); }
       return;
     }
     if (docs.length) {
-      showTab('covers');
+      if (inWork || books.length) goHome(); else showTab('covers');
       await addFiles(docs);
       if (books.length) { await fontsReady(); jobs = makeJobs(); startJob(0); }
     } else if (text) { showTab('lib'); await addFromShare(text); }
@@ -1011,7 +1061,17 @@ function wireGuide() {
         }
       }, 8000);
     }
-    // La notifica ha trovato capitoli nuovi: si aggiornano quelle fanfic. Oppure il controllo automatico all'apertura.
+    // La notifica ha trovato capitoli nuovi: si aggiornano quelle fanfic (sia all'avvio sia quando riapri l'app rimasta in sottofondo).
+    const checkFound = async () => {
+      if (isCheckRunning()) return false;
+      const found = await watch.takeFound();
+      if (!found.length) return false;
+      showTab('lib'); startCheck(found);
+      return true;
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') setTimeout(() => { checkFound().catch(() => {}); }, 600);
+    });
     const found = await watch.takeFound();
     if (found.length) setTimeout(() => { showTab('lib'); startCheck(found); }, 1500);
     else if (opts.autoCheck && hasLib && checkIsOld()) setTimeout(() => { if (!isCheckRunning()) startCheck(); }, 5000);

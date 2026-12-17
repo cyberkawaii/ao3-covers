@@ -34,8 +34,10 @@ const IT = {
   'This file is not an AO3 Covers backup.': 'Questo file non è un backup di AO3 Covers.',
   // passaggi della copertina
   '1 · Photo': '1 · Foto', '2 · Design': '2 · Design', '3 · Preview': '3 · Anteprima',
-  'Choose the photo': 'Scegli la foto', 'Ship name': 'Nome della ship', 'Search again': 'Cerca di nuovo', 'e.g. Minsung': 'es. Minsung',
+  'Choose the photo': 'Scegli la foto', 'Ship name': 'Nome della ship', 'Search again': 'Cerca di nuovo', 'Refresh photos': 'Aggiorna foto', 'e.g. Minsung': 'es. Minsung',
   "I look it up on Fanlore, and you can correct it. It's used for the Pinterest and X searches.": 'Lo cerco su Fanlore e puoi correggerlo. Serve per le ricerche su Pinterest e X.',
+  "I look it up on Fanlore, and you can correct it. It's used for the Pinterest and X searches, and for the ship label on the cover.": 'Lo cerco su Fanlore e puoi correggerlo. Serve per le ricerche su Pinterest e X, e per l’etichetta della ship sulla copertina.',
+  'Remove this photo': 'Togli questa foto', 'Remove this saved photo?': 'Togliere questa foto salvata?',
   'Use my own photo': 'Usa una mia foto', 'Search Pinterest': 'Cerca su Pinterest', 'Search X': 'Cerca su X',
   'On Pinterest or X, long-press a photo and save it, then come back here and tap “Use my own photo”. It will be remembered for this ship.':
     'Su Pinterest o X tieni premuta una foto e salvala, poi torna qui e tocca “Usa una mia foto”. Verrà ricordata per questa ship.',
@@ -66,7 +68,16 @@ const IT = {
   'updated': 'aggiornata', 'Change cover': 'Cambia copertina', 'Download': 'Scarica',
   'A new version of AO3 Covers is ready.': 'È pronta una nuova versione di AO3 Covers.', 'Update': 'Aggiorna', 'Later': 'Più tardi',
   "This HTML doesn't look like an AO3 download.": 'Questo HTML non sembra scaricato da AO3.',
+  "This file doesn't look like a valid EPUB.": 'Questo file non sembra un EPUB valido.',
   'EPUB without an index (content.opf).': 'EPUB senza indice (content.opf).',
+  'Photo not found': 'Foto non trovata', 'Image not available': 'Immagine non disponibile',
+  'it may have been deleted or hidden': 'potrebbe essere stata eliminata o nascosta',
+  "AO3 didn't show a download link": 'AO3 non ha mostrato il link per scaricarla',
+  "AO3 didn't answer normally": 'AO3 non ha risposto come al solito',
+  'the connection timed out': 'la connessione è scaduta',
+  'AO3 asked to slow down': 'AO3 ha chiesto di rallentare',
+  'AO3 is asking to slow down: try again in a few minutes.': 'AO3 chiede di rallentare: riprova tra qualche minuto.',
+  'Show more fics ({n} left)': 'Mostra altre fanfic (ne restano {n})',
   "Couldn't read the fic from AO3. Try the bookmark again.": 'Non riesco a leggere la fanfic da AO3. Riprova con il segnalibro.',
   // modelli, colori, caratteri
   'Classic': 'Classico', 'Poster': 'Poster', 'Magazine': 'Rivista', 'Polaroid': 'Polaroid', 'Cinema': 'Cinema', 'Frame': 'Cornice',
@@ -140,7 +151,7 @@ const IT = {
   'Part': 'Parte', 'Fics in series': 'Fanfic della serie', 'Published': 'Pubblicata', 'Updated on AO3': 'Aggiornata su AO3',
   'Added': 'Aggiunta', 'In queue': 'In coda', 'Notes': 'Note', 'Authors': 'Autori',
   // liste tue
-  'Read a preview of the fic': 'Leggi un’anteprima della fanfic', 'Show more': 'Mostra altro', 'Chapter': 'Capitolo',
+  'Read a preview of the fic': 'Leggi un’anteprima della fanfic', 'Show more': 'Mostra altro',
   'Summary:': 'Trama:', 'Relationships:': 'Relazioni:', 'Characters:': 'Personaggi:', 'Tags:': 'Tag:',
   'No text to preview in this file.': 'In questo file non c’è testo da mostrare.',
   // controllo su AO3 e schede delle foto
@@ -335,7 +346,7 @@ const PAT = [
   [/^Couldn't save the backup: (.*)$/, 'Impossibile salvare il backup: $1'],
   [/^Restored (\d+) choices and (\d+) photos\.$/, 'Ripristinate $1 scelte e $2 foto.'],
   [/^Use this design for the next (\d+) fics too$/, 'Usa questo design anche per le prossime $1 fanfic'],
-  [/^(.+): (This HTML doesn't look like an AO3 download\.|EPUB without an index \(content\.opf\)\.)$/, m => m[1] + ': ' + tr(m[2])],
+  [/^(.+): (This HTML doesn't look like an AO3 download\.|This file doesn't look like a valid EPUB\.|EPUB without an index \(content\.opf\)\.)$/, m => m[1] + ': ' + tr(m[2])],
   [/^([\d.,]+k) words$/, '$1 parole'], [/^(\d+) words$/, '$1 parole'],
   [/^(\d+)\/(\S+) ch\.$/, '$1/$2 cap.'],
   [/^read up to ch\. (\d+)$/, 'letta fino al cap. $1'],

@@ -11,19 +11,26 @@
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Stile “Archivio”: i colori di AO3 di giorno, nero OLED con accenti lilla di notte.
-   Il tema segue il telefono; il pulsante in alto lo fissa su giorno o notte (data-theme sull'html). */
+   Il tema segue il telefono; il pulsante in alto lo fissa su giorno o notte (data-theme sull'html).
+   Scritto con regole standard (senza light-dark) così funziona bene anche sui telefoni più vecchi. */
 :root{color-scheme:light dark;
-  --bg:light-dark(#f4f2f2,#000);--card:light-dark(#fff,#0b0910);--ink:light-dark(#2a2a2a,#ece8f4);
-  --soft:light-dark(#6b6b6b,#9e96ad);--line:light-dark(#dddddd,#262031);--field:light-dark(#f3f3f3,#14111b);
-  --acc:light-dark(#990000,#b18cff);--acc2:light-dark(#990000,#c3a6ff);--acc-ink:light-dark(#fff,#16101f);
-  --accSoft:light-dark(#f6e3e3,#241a38);--hd:light-dark(#990000,#000);--hdInk:light-dark(#fff,#ece8f4);
-  --gold:light-dark(#b07d00,#e8c25a);--danger:light-dark(#b3261e,#ff8a80);
+  --bg:#f4f2f2;--card:#fff;--ink:#2a2a2a;--soft:#6b6b6b;--line:#dddddd;--field:#f3f3f3;
+  --acc:#990000;--acc2:#990000;--acc-ink:#fff;--accSoft:#f6e3e3;--hd:#990000;--hdInk:#fff;--hdLine:#5e0000;
+  --tabBg:#fff;--guideStrong:#1d1d1d;--gold:#b07d00;--danger:#b3261e;
   --serif:Georgia,"Times New Roman",serif;--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --navH:66px;
   /* margini di sistema: nel browser env(), nell'app Android anche le variabili che mette Capacitor */
   --sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--sab:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --bg:#000;--card:#0b0910;--ink:#ece8f4;--soft:#9e96ad;--line:#262031;--field:#14111b;
+    --acc:#b18cff;--acc2:#c3a6ff;--acc-ink:#16101f;--accSoft:#241a38;--hd:#000;--hdInk:#ece8f4;--hdLine:#262031;
+    --tabBg:#000;--guideStrong:#fff;--gold:#e8c25a;--danger:#ff8a80}}
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#000;--card:#0b0910;--ink:#ece8f4;--soft:#9e96ad;--line:#262031;--field:#14111b;
+  --acc:#b18cff;--acc2:#c3a6ff;--acc-ink:#16101f;--accSoft:#241a38;--hd:#000;--hdInk:#ece8f4;--hdLine:#262031;
+  --tabBg:#000;--guideStrong:#fff;--gold:#e8c25a;--danger:#ff8a80}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -31,7 +38,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ui);over
 
 /* barra in alto */
 .appbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);padding-top:calc(10px + var(--sat));
-  background:var(--hd);color:var(--hdInk);border-bottom:3px solid light-dark(#5e0000,#262031)}
+  background:var(--hd);color:var(--hdInk);border-bottom:3px solid var(--hdLine)}
 .appbar .logo{width:40px;height:40px;flex:none}
 .brand{flex:1;line-height:1.1}
 h1{font:700 21px/1.1 var(--serif);margin:0;letter-spacing:.2px}
@@ -42,7 +49,7 @@ h1{font:700 21px/1.1 var(--serif);margin:0;letter-spacing:.2px}
 
 /* barra in basso */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;height:calc(var(--navH) + var(--sab));padding-bottom:var(--sab);
-  background:light-dark(#fff,#000);border-top:1px solid var(--line)}
+  background:var(--tabBg);border-top:1px solid var(--line)}
 .tabs button{flex:1;flex-direction:column;gap:3px;min-height:0;height:100%;padding:0;border:0;border-radius:0;background:none;color:var(--soft);font:600 11px var(--ui)}
 .tabs .pill{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;position:relative;transition:background .15s}
 .tabs button[aria-current=page]{color:var(--acc2)}
@@ -95,9 +102,11 @@ button.danger{color:var(--danger)}
 .steps button{min-height:40px;font-size:14px;white-space:nowrap;padding:0 14px;flex:none;border-radius:999px;background:none}
 .steps button[aria-current=step]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
 .rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px}
-.rail>button{flex:none;width:clamp(140px,38vw,200px);padding:0;border-radius:10px;overflow:hidden;flex-direction:column;align-items:stretch;min-height:0;scroll-snap-align:start;border-width:3px;background:var(--card)}
-.rail>button[aria-pressed=true]{border-color:var(--acc)}
-.rail>button.failed canvas{opacity:.35}.rail>button.failed .cap span{color:var(--danger)}
+.rail>button,.rail>.photo-wrap{flex:none;width:clamp(140px,38vw,200px);scroll-snap-align:start;position:relative}
+.rail>button,.rail>.photo-wrap>.photo-pick{width:100%;padding:0;border-radius:10px;overflow:hidden;flex-direction:column;align-items:stretch;min-height:0;border-width:3px;background:var(--card)}
+.rail>button[aria-pressed=true],.rail>.photo-wrap>.photo-pick[aria-pressed=true]{border-color:var(--acc)}
+.rail>button.failed canvas,.rail>.photo-wrap>.photo-pick.failed canvas{opacity:.35}.rail>button.failed .cap span,.rail>.photo-wrap>.photo-pick.failed .cap span{color:var(--danger)}
+.rail .rm-photo{position:absolute;top:6px;right:6px;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(15,10,20,.76);color:#fff;font:700 17px/1 var(--ui)}
 .rail canvas{display:block;width:100%;aspect-ratio:2/3;height:auto;background:var(--line)}
 .rail .cap{font:500 12px/1.3 var(--ui);padding:7px 8px;text-align:left;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rail .cap b{color:var(--ink)}
@@ -255,7 +264,7 @@ small.warn{display:block;color:var(--danger);font-weight:600}
 .guide li{margin:6px 0;font-size:15px}
 .guide details>p{font-size:15px;margin:0 0 12px}
 .guide h3{font:700 15px var(--ui);margin:14px 0 4px}
-.guide b{color:light-dark(#1d1d1d,#fff)}
+.guide b{color:var(--guideStrong)}
 .updatebar{position:fixed;left:12px;right:12px;bottom:calc(var(--navH) + 12px + var(--sab));max-width:560px;margin:0 auto;z-index:50;background:var(--card);border:2px solid var(--acc);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .updatebar span{flex:1 1 180px;font-size:15px}
 .adjusting #batchRow{display:none}
@@ -364,8 +373,8 @@ small.warn{display:block;color:var(--danger);font-weight:600}
       <h2>Choose the photo</h2>
       <div class="shipname">
         <label for="shipNameIn">Ship name</label>
-        <div class="row"><input id="shipNameIn" type="text" placeholder="e.g. Minsung" autocomplete="off"><button id="shipSearchBtn">Search again</button></div>
-        <small id="shipNameHint">I look it up on Fanlore, and you can correct it. It's used for the Pinterest and X searches.</small>
+        <div class="row"><input id="shipNameIn" type="text" placeholder="e.g. Minsung" autocomplete="off"><button id="shipSearchBtn">Refresh photos</button></div>
+        <small id="shipNameHint">I look it up on Fanlore, and you can correct it. It's used for the Pinterest and X searches, and for the ship label on the cover.</small>
       </div>
       <p class="status" id="photoStatus" aria-live="polite"></p>
       <div class="chips" id="photoFilter"></div>

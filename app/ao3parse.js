@@ -34,8 +34,10 @@ export function ao3Parse(D) {
     if (sname && !ser) { ser = { name: sname, index: idx || 1, url: surl }; }
     var ch = T(O('dd.chapters', li)).split('/');
     var r = O('span.rating', li), cat = O('span.category', li);
+    var au = A('a[rel=author]', li);
+    if (!au.length && /\bby\s+Anonymous\b/i.test(T(O('h4.heading', li)))) { au = ['Anonymous']; }
     return CX({
-      title: T(a), authors: A('a[rel=author]', li), url: AO3 + '/works/' + id, workId: id,
+      title: T(a), authors: au, url: AO3 + '/works/' + id, workId: id,
       rating: r ? (r.getAttribute('title') || T(r)) : '', warnings: A('li.warnings a.tag', li),
       categories: cat ? (cat.getAttribute('title') || '').split(/,\s*/).filter(function (c) { return c && c !== 'No category'; }) : [],
       fandoms: A('h5.fandoms a.tag', li), relationships: A('li.relationships a.tag', li), characters: A('li.characters a.tag', li),
@@ -93,6 +95,10 @@ export function ao3Parse(D) {
     seriesDone: function () {
       var dt = Q('dl.series dt').filter(function (x) { return /^Complete/.test(T(x)); })[0];
       return dt && dt.nextElementSibling ? /^Yes/i.test(T(dt.nextElementSibling)) : null;
+    },
+    seriesWorksCount: function () {
+      var dt = Q('dl.series dt').filter(function (x) { return /^Works/.test(T(x)); })[0];
+      return dt && dt.nextElementSibling ? NUM(T(dt.nextElementSibling)) : 0;
     },
     hasNextPage: function () { return !!O('ol.pagination li.next a[href]'); }
   };

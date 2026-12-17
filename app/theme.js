@@ -9,7 +9,7 @@ function applyTheme() {
   if (th === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th;
   const dark = th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#990000';
-  const [icon, label] = THEME_INFO[th];
+  const [icon, label] = THEME_INFO[th] || THEME_INFO.auto;
   $('themeBtn').querySelector('use').setAttribute('href', '#' + icon);
   $('themeBtn').title = label; $('themeBtn').setAttribute('aria-label', label);
 }

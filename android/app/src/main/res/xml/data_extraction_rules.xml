@@ -5,10 +5,14 @@
         <exclude domain="sharedpref" path="ao3account.xml" />
         <exclude domain="root" path="app_webview/Default/Cookies" />
         <exclude domain="root" path="app_webview/Default/Cookies-journal" />
+        <exclude domain="root" path="app_webview/Default/Cookies-wal" />
+        <exclude domain="root" path="app_webview/Default/Cookies-shm" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="ao3account.xml" />
         <exclude domain="root" path="app_webview/Default/Cookies" />
         <exclude domain="root" path="app_webview/Default/Cookies-journal" />
+        <exclude domain="root" path="app_webview/Default/Cookies-wal" />
+        <exclude domain="root" path="app_webview/Default/Cookies-shm" />
     </device-transfer>
 </data-extraction-rules>

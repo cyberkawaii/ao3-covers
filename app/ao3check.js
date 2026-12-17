@@ -47,7 +47,9 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
   // una serie: finché l'autore non la segna come completa su AO3 possono arrivare fanfic nuove
   const allSeries = only ? [] : lib().filter(e => e.kind === 'series' && seriesNum(e.url) && (e.stub || e.seriesDone !== true));
   if (!allSeries.length && !allWorks.length) {
-    st.textContent = lib().some(e => e.workId || seriesNum(e.url)) ? tr('All your fics are complete: nothing to check.') : tr('There\'s nothing from AO3 to check in your library.');
+    const hasAo3 = lib().some(e => e.workId || seriesNum(e.url));
+    st.textContent = hasAo3 ? tr('All your fics are complete: nothing to check.') : tr('There\'s nothing from AO3 to check in your library.');
+    if (hasAo3 && !only) await onDone({ chapters: 0, newFics: 0, gone: [], login: 0, fails: 0 }, false, false);
     return;
   }
   const todo = e => !(since && e.checked >= since);
@@ -60,7 +62,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
   const res = { chapters: 0, newFics: 0, gone: [], login: 0, fails: 0 };
   const covered = new Set();   // fanfic già viste nella pagina della loro serie
   const singles = [];          // fanfic da guardare una per una (la ricerca non le ha trovate)
-  let si = 0, wi = 0, again = null, useSearch = true, searchFails = 0;
+  let si = 0, wi = 0, done = 0, again = null, useSearch = true, searchFails = 0;
   let bad = 0, slowDowns = 0, halted = false, stopped = false, pace = timing.pace;
   // controllata: si segna quando (per ripartire da qui se ci si ferma) e se non è più su AO3
   const mark = async (e, gone) => {
@@ -94,7 +96,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
     for (let step; !checking.stop && (step = again || next());) {
       again = null;
       st.textContent = t('Checking AO3… {n} of {total} (about {min} min left). Keep the app open.',
-        { n: Math.min(total, si + wi - singles.length), total, min: Math.ceil((pagesLeft() + 1) * (pace + ANSWER) / 60000) });
+        { n: Math.min(total, done + 1), total, min: Math.ceil((pagesLeft() + 1) * (pace + ANSWER) / 60000) });
       try {
         if (step.kind === 'b') {
           let found = null;
@@ -112,6 +114,7 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
           for (const e of step.batch) {
             const d = byId.get(e.workId), old = lib().find(x => x.id === e.id) || e;
             if (!d) { singles.push(e); continue; }
+            done++;
             // la ricerca di AO3 a volte è indietro di qualche minuto: dati più vecchi dei tuoi non si usano
             if (!old.stub && d.chaptersDone < (old.chaptersDone || 0)) { await mark(e, ''); continue; }
             if (!d.authors.length && old.authors?.length) d.authors = old.authors;   // fanfic anonime
@@ -119,14 +122,17 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
           }
         } else if (step.kind === 'w') {
           await update(step.e, await workChapters(step.e.workId));
+          done++;
         } else {
           const e = step.e, before = e.works?.length || 0;
           const chBefore = new Map(lib().filter(x => x.workId && !x.stub).map(x => [x.workId, x.chaptersDone || 0]));
-          const data = await seriesData(seriesNum(e.url));
+          const data = await seriesData(seriesNum(e.url), pace, () => checking?.stop);
+          if (checking.stop) break;
           const r = await importAo3(data);
           const now = lib().find(x => x.id === r.id);
           if (now && !e.stub && (now.works?.length || 0) > before) res.newFics++;
           await mark(now || e, '');
+          done++;
           for (const w of data.works) {
             if (!w.workId) continue;
             covered.add(w.workId);
@@ -146,10 +152,11 @@ export async function checkUpdates({ lib, save, importAo3, seriesNum, onDone, on
           if (!checking.stop) { st.textContent = tr('AO3 asked to slow down: I stopped. Try again later.'); halted = true; }
           break;
         }
-        if (e && (/HTTP 404/.test(m) || m === 'notfound')) { await mark(e, m === 'notfound' ? 'hidden' : 'deleted'); res.gone.push(e.title); bad = 0; }
-        else if (e && m === 'login') { await mark(e, 'login'); res.login++; bad = 0; }
+        if (e && (/HTTP 404/.test(m) || m === 'notfound')) { await mark(e, m === 'notfound' ? 'hidden' : 'deleted'); res.gone.push(e.title); done++; bad = 0; }
+        else if (e && m === 'login') { await mark(e, 'login'); res.login++; done++; bad = 0; }
         else {
           res.fails += step.batch ? step.batch.length : 1;
+          done += step.batch ? step.batch.length : 1;
           // senza rete, o con AO3 che non risponde, non si va avanti per ore: ci si ferma subito
           if (++bad >= 4) { st.textContent = tr('AO3 isn\'t answering normally right now: I stopped. Try again later.'); halted = true; break; }
         }

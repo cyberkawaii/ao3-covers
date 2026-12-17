@@ -179,7 +179,9 @@ public class Ao3AccountPlugin extends Plugin {
         final String start = call.getString("url", "");
         if (!start.startsWith(AO3 + "/")) { call.reject("only AO3"); return; }
         if (prefs().getString("cookie", "").isEmpty()) { call.reject("login"); return; }
-        final String ua = WebSettings.getDefaultUserAgent(getContext());
+        String uaTmp;
+        try { uaTmp = WebSettings.getDefaultUserAgent(getContext()); } catch (Exception e) { uaTmp = "Mozilla/5.0"; }
+        final String ua = uaTmp;
         io.execute(() -> {
             String url = start;
             try {
@@ -198,12 +200,12 @@ public class Ao3AccountPlugin extends Plugin {
                         clearAo3Cookies();
                         if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
                             url = new URL(new URL(url), c.getHeaderField("Location")).toString();
-                            if (url.contains("/users/login")) { resolve(call, 401, "", url); return; }
+                            if (url.contains("/users/login")) { resolve(call, 401, "", url, null); return; }
                             if (!url.startsWith(AO3 + "/")) { call.reject("left AO3"); return; }
                             continue;
                         }
                         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-                        resolve(call, code, in == null ? "" : read(in), url);
+                        resolve(call, code, in == null ? "" : read(in), url, c.getHeaderFields());
                         return;
                     } finally {
                         c.disconnect();
@@ -217,11 +219,20 @@ public class Ao3AccountPlugin extends Plugin {
         });
     }
 
-    private void resolve(PluginCall call, int status, String data, String url) {
+    private void resolve(PluginCall call, int status, String data, String url, Map<String, List<String>> headers) {
         JSObject r = new JSObject();
         r.put("status", status);
         r.put("data", data);
         r.put("url", url);
+        if (headers != null) {
+            JSObject h = new JSObject();
+            for (Map.Entry<String, List<String>> e : headers.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                    h.put(e.getKey(), e.getValue().get(0));
+                }
+            }
+            r.put("headers", h);
+        }
         call.resolve(r);
     }
 

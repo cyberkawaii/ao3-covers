@@ -24,7 +24,8 @@ let lists = [];          // categorie create dall'utente
 // filtri della libreria (lunghezza, solo complete, rating, in coda ma non iniziate) e preferenze della scelta a caso
 const FILTERS0 = { len: '', complete: false, ratings: [], notStarted: false };
 const RANDOM0 = { time: '', complete: false, ship: '' };
-const ui = { status: 'All', tags: [], q: '', sort: 'added', open: null, stats: false, hide: [], random: null, sel: null, selPanel: '', selMsg: '', f: { ...FILTERS0 }, rnd: { ...RANDOM0 } };
+const LIST_STEP = 100;
+const ui = { status: 'All', tags: [], q: '', sort: 'added', open: null, stats: false, hide: [], random: null, sel: null, selPanel: '', selMsg: '', f: { ...FILTERS0 }, rnd: { ...RANDOM0 }, limit: LIST_STEP };
 let readDays = [];       // giorni in cui hai letto (per le statistiche): ['2026-12-06', …]
 let lastCheck = 0;       // ultimo controllo degli aggiornamenti su AO3
 
@@ -90,19 +91,21 @@ export async function saveSeries(series, metas, thumbSrc) {
   const info = {
     id, kind: 'series', title: series.name, url: series.url || old?.url || '',
     authors: uniq('authors'), workId: '',
-    rating: MOST_EXPLICIT_FIRST.find(r => metas.some(m => m.rating === r)) || '',
-    words: metas.reduce((s, m) => s + (m.words || 0), 0), complete: metas.every(m => m.complete !== false),
-    chaptersDone: metas.length, chaptersTotal: String(metas.length), updated: metas.map(m => m.updated || '').sort().pop() || '',
+    rating: MOST_EXPLICIT_FIRST.find(r => metas.some(m => m.rating === r)) || old?.rating || '',
+    words: metas.length ? metas.reduce((s, m) => s + (m.words || 0), 0) : (old?.words || 0),
+    complete: metas.length ? metas.every(m => m.complete !== false) : (old?.complete ?? true),
+    chaptersDone: metas.length || old?.chaptersDone || 0, chaptersTotal: String(metas.length || old?.chaptersDone || 0),
+    updated: metas.map(m => m.updated || '').sort().pop() || old?.updated || '',
     summary: '', series: null, stub: false,
-    works: parts.map(({ id: pid, m }) => ({
+    works: metas.length ? parts.map(({ id: pid, m }) => ({
       id: pid, title: m.title, index: m.series?.index ?? null, authors: m.authors || [], url: m.url || '',
       words: m.words || 0, chaptersDone: m.chaptersDone || 1, chaptersTotal: m.chaptersTotal || '1', complete: m.complete !== false
-    }))
+    })) : (old?.works || [])
   };
   info.ratingShort = ratingShort(info.rating);
   // la serie è segnata come completa dall'autore su AO3 (true/false; se non si sa resta quello di prima)
   info.seriesDone = typeof series.done === 'boolean' ? series.done : (old?.seriesDone ?? null);
-  for (const f of TAG_FIELDS) if (f !== 'rating') info[f] = f === 'language' ? (metas[0].language || '') : uniq(f);
+  for (const f of TAG_FIELDS) if (f !== 'rating') info[f] = f === 'language' ? (metas[0]?.language || old?.language || '') : (metas.length ? uniq(f) : (old?.[f] || []));
   const e = old ? { ...old, ...info } : { ...info, ...yourDefaults() };
   if (old && !old.stub && metas.length > (old.works?.length || 0)) e.newChapters = true;
   await save(e);
@@ -305,7 +308,7 @@ export function passesFilters(e, f = ui.f) {
     const [a, b] = LENGTHS[f.len] || [0, Infinity], w = e.words || 0;
     if (e.stub || w < a || w >= b) return false;
   }
-  if (f.complete && e.complete === false) return false;
+  if (f.complete && (e.complete === false || e.stub)) return false;
   if (f.ratings?.length && !f.ratings.includes(e.ratingShort)) return false;
   if (f.notStarted && !(e.queue != null && !(e.chapter > 0) && ['For Later', 'On Hold'].includes(e.status))) return false;
   return true;
@@ -317,7 +320,7 @@ function drawFilterSheet() {
   box.innerHTML = '';
   const group = (label, items, isOn, onPick) => {
     const row = h('div', { class: 'chips wrap' });
-    for (const [id, name] of items) row.append(h('button', { 'aria-pressed': String(isOn(id)), onclick: () => { onPick(id); saveFilters(); drawFilterSheet(); drawList(); } }, name));
+    for (const [id, name] of items) row.append(h('button', { 'aria-pressed': String(isOn(id)), onclick: () => { onPick(id); saveFilters(); ui.limit = LIST_STEP; drawFilterSheet(); drawList(); } }, name));
     box.append(h('div', { class: 'ctl' }, h('span', {}, label), row));
   };
   group('Length', [['', 'Any'], ['short', 'Short (under 10k words)'], ['medium', 'Medium (10k–50k)'], ['long', 'Long (50k–100k)'], ['vlong', 'Very long (over 100k)']],
@@ -451,8 +454,8 @@ function drawList() {
   const items = [{ id: 'All', name: `All · ${counts.All}` }, { id: 'WIP', name: `Not complete · ${counts.WIP}` }, { id: 'Queue', name: `Queue · ${counts.Queue}` },
     ...STATUSES.map(s => ({ id: s, name: `${s} · ${counts[s]}` })),
     ...lists.map(l => ({ id: 'list:' + l, name: `${l} · ${lib.filter(e => inList(e, l)).length}`, own: true }))];
-  chipRow($('libStatus'), items, ui.status, id => { ui.status = id; drawList(); });
-  $('libStatus').append(h('button', { onclick: async () => { const n = await newList(); if (n) { ui.status = 'list:' + n; drawList(); } } }, '+ New list'));
+  chipRow($('libStatus'), items, ui.status, id => { ui.status = id; ui.limit = LIST_STEP; drawList(); });
+  $('libStatus').append(h('button', { onclick: async () => { const n = await newList(); if (n) { ui.status = 'list:' + n; ui.limit = LIST_STEP; drawList(); } } }, '+ New list'));
   // Lista tua aperta: si può rinominare o cancellare
   const lt = $('libListTools');
   lt.hidden = !ui.status.startsWith('list:');
@@ -465,7 +468,7 @@ function drawList() {
   const tb = $('libTags');
   tb.innerHTML = '';
   tb.hidden = !ui.tags.length;
-  for (const t of ui.tags) tb.append(h('button', { class: 'on', translate: 'no', onclick: () => { ui.tags = ui.tags.filter(x => x !== t); drawList(); } }, t + '  ×'));
+  for (const t of ui.tags) tb.append(h('button', { class: 'on', translate: 'no', onclick: () => { ui.tags = ui.tags.filter(x => x !== t); ui.limit = LIST_STEP; drawList(); } }, t + '  ×'));
 
   $('libSort').hidden = ui.status === 'Queue';
   const rows = currentRows();
@@ -483,7 +486,8 @@ function drawList() {
     : ui.status === 'Queue' ? 'The queue is empty. Open a fic and tap “Add to queue”.'
     : ui.status === 'WIP' ? 'All your fics and series are complete.'
     : hiddenCount() ? 'No fics match (some are hidden by your hidden tags).' : 'No fics match.';
-  rows.forEach((e, i) => {
+  const visible = rows.slice(0, ui.limit);
+  visible.forEach((e, i) => {
     const ship = e.relationships?.[0] || e.fandoms?.[0] || '';
     const isSeries = e.kind === 'series';
     const bits = e.stub ? [] : isSeries
@@ -495,20 +499,29 @@ function drawList() {
       e.newChapters ? h('span', { class: 'tag' }, isSeries ? 'new fics' : 'new chapters') : null,
       e.gone ? h('span', { class: 'tag warn' }, e.gone === 'login' ? 'login only' : 'no longer on AO3') : null);
     const picked = ui.sel?.has(e.id);
-    const li = h('li', { class: ui.sel ? 'selmode' + (picked ? ' picked' : '') : '' },
-      h('button', ui.sel
-        ? { class: 'it', 'aria-pressed': String(!!picked), onclick: () => { if (picked) ui.sel.delete(e.id); else ui.sel.add(e.id); ui.selMsg = ''; drawList(); } }
-        : { class: 'it', onclick: () => openDetail(e.id) },
-        ui.sel ? h('span', { class: 'chk', 'aria-hidden': 'true' }, picked ? '✓' : '') : null,
-        thumbEl(e),
-        h('div', { class: 't' }, title,
-          h('small', { translate: 'no' }, (e.authors || []).join(', '), ship && e.authors?.length ? ' · ' : '', ship ? h('span', { class: 'ship' }, ship) : null),
-          h('small', {}, bits.filter(Boolean).join(' · ')),
-          book ? h('small', {}, `in the series book “${book.title}”`) : null,
-          e.stub ? h('small', { class: 'gold' }, 'Only the link so far: open it on AO3 and tap the bookmark to add the details') : null,
-          h('small', { class: 'st' }, e.status, e.stars ? h('span', { class: 'gold' }, '  ' + starsTxt(e.stars)) : null),
-          e.lists?.length ? h('small', { translate: 'no' }, '☰ ' + e.lists.join(', ')) : null)),
-      ui.sel ? null : ao3Btn(e.url));
+    const chk = ui.sel ? h('span', { class: 'chk', 'aria-hidden': 'true' }, picked ? '✓' : '') : null;
+    const btn = h('button', ui.sel
+      ? { class: 'it', 'aria-pressed': String(!!picked) }
+      : { class: 'it', onclick: () => openDetail(e.id) },
+      chk,
+      thumbEl(e),
+      h('div', { class: 't' }, title,
+        h('small', { translate: 'no' }, (e.authors || []).join(', '), ship && e.authors?.length ? ' · ' : '', ship ? h('span', { class: 'ship' }, ship) : null),
+        h('small', {}, bits.filter(Boolean).join(' · ')),
+        book ? h('small', {}, `in the series book “${book.title}”`) : null,
+        e.stub ? h('small', { class: 'gold' }, 'Only the link so far: open it on AO3 and tap the bookmark to add the details') : null,
+        h('small', { class: 'st' }, e.status, e.stars ? h('span', { class: 'gold' }, '  ' + starsTxt(e.stars)) : null),
+        e.lists?.length ? h('small', { translate: 'no' }, '☰ ' + e.lists.join(', ')) : null));
+    const li = h('li', { class: ui.sel ? 'selmode' + (picked ? ' picked' : '') : '' }, btn, ui.sel ? null : ao3Btn(e.url));
+    if (ui.sel) btn.onclick = () => {
+      const now = !ui.sel.has(e.id);
+      if (now) ui.sel.add(e.id); else ui.sel.delete(e.id);
+      li.classList.toggle('picked', now);
+      btn.setAttribute('aria-pressed', String(now));
+      chk.textContent = now ? '✓' : '';
+      ui.selMsg = '';
+      drawSelBar(rows);
+    };
     if (ui.status === 'Queue' && !ui.sel) {
       li.append(h('div', { class: 'qbtns' },
         h('button', { 'aria-label': 'Move up', disabled: i === 0, onclick: () => moveQueue(rows, i, -1) }, '↑'),
@@ -516,6 +529,11 @@ function drawList() {
     }
     ul.append(li);
   });
+  if (rows.length > visible.length) {
+    const rest = rows.length - visible.length;
+    ul.append(h('li', { style: 'justify-content:center;padding:12px 0' },
+      h('button', { onclick: () => { ui.limit += LIST_STEP; drawList(); } }, t('Show more fics ({n} left)', { n: rest }))));
+  }
   drawSelBar(rows);
 }
 
@@ -618,7 +636,7 @@ async function bulkRemove(picked) {
   const gone = new Set(picked.map(e => e.id));
   lib = lib.filter(x => !gone.has(x.id));
   ui.selMsg = `Removed ${gone.size}.`;
-  updateCount(); drawList();
+  changed(); updateCount(); drawList();
 }
 async function moveQueue(rows, i, d) {
   const a = rows[i], b = rows[i + d];
@@ -739,7 +757,10 @@ function drawDetail(e) {
   // note
   const note = h('textarea', { rows: '4', placeholder: 'What you liked, what happened, why you stopped…' });
   note.value = e.note || '';
-  let noteTimer; note.oninput = () => { clearTimeout(noteTimer); noteTimer = setTimeout(() => { e.note = note.value; upd(); }, 400); };
+  let noteTimer;
+  const saveNote = () => { clearTimeout(noteTimer); if (e.note !== note.value) { e.note = note.value; upd(); } };
+  note.oninput = () => { clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 400); };
+  note.onblur = saveNote;
 
   // coda
   const qBtn = h('button', {});
@@ -763,7 +784,7 @@ function drawDetail(e) {
     h('div', {},
       h('h2', { translate: 'no' }, e.title),
       e.stub ? null : h('p', { class: 'by' }, 'by ' + ((e.authors || []).join(', ') || 'Anonymous')),
-      !isSeries && e.series ? h('p', { class: 'note', style: 'margin:2px 0' }, `${e.series.name} · part ${e.series.index}`) : null,
+      !isSeries && e.series ? h('p', { class: 'note', style: 'margin:2px 0' }, h('span', { translate: 'no' }, e.series.name), ` · part ${e.series.index}`) : null,
       e.stub ? null : h('p', { class: 'note', style: 'margin:2px 0' }, (isSeries
         ? ['Series', `${e.works.length} fics`, e.words ? wordsTxt(e.words) : '', e.updated ? 'updated ' + e.updated : '']
         : [e.words ? wordsTxt(e.words) : '', `${e.chaptersDone}/${e.chaptersTotal} chapters`, e.complete ? 'complete' : 'WIP', e.updated ? 'updated ' + e.updated : '']).filter(Boolean).join(' · ')),
@@ -827,7 +848,7 @@ function drawDetail(e) {
     isSeries ? seriesSec : null,
     h('div', { class: 'ctl' }, h('span', {}, 'Private notes'), note),
     h('div', { class: 'row', style: 'margin:4px 0 8px' }, qBtn),
-    e.summary ? h('div', { class: 'tg' }, h('h3', {}, 'Summary'), h('p', { class: 'sum' }, e.summary)) : null,
+    e.summary ? h('div', { class: 'tg' }, h('h3', {}, 'Summary'), h('p', { class: 'sum', translate: 'no' }, e.summary)) : null,
     isSeries ? null : seriesSec,
     ...tagSecs.filter(Boolean),
     h('div', { class: 'tg' }, h('h3', {}, 'More'),
@@ -837,7 +858,7 @@ function drawDetail(e) {
         h('button', { class: 'danger', onclick: async () => {
           if (!window.confirm(t('Remove “{title}” from your library? Your status, rating and notes for it will be deleted.', { title: e.title }))) return;
           await store.del('kv', KEY + e.id).catch(() => {});
-          lib = lib.filter(x => x.id !== e.id); updateCount(); closeDetail();
+          lib = lib.filter(x => x.id !== e.id); changed(); updateCount(); closeDetail();
         } }, 'Remove from library')),
       mergeBox)));
 }
@@ -937,7 +958,11 @@ function drawEdit(e) {
         const url = absAo3(f.url.value.trim());
         e.url = url;
         const ch = f.chapters.value.replace(/\s/g, '').split('/');
-        if (ch[0]) { e.chaptersDone = +ch[0] || 1; e.chaptersTotal = ch[1] || String(e.chaptersDone); e.complete = e.chaptersTotal !== '?' && e.chaptersDone >= +e.chaptersTotal; }
+        if (ch[0]) {
+          e.chaptersDone = +ch[0] || 1; e.chaptersTotal = ch[1] || String(e.chaptersDone);
+          const tot = +e.chaptersTotal;
+          e.complete = e.chaptersTotal !== '?' && tot > 0 && e.chaptersDone >= tot;
+        }
         e.words = +String(f.words.value).replace(/\D/g, '') || 0;
         e.rating = f.rating.value;
         e.ratingShort = ratingShort(e.rating);
@@ -945,7 +970,7 @@ function drawEdit(e) {
         e.summary = f.summary.value.trim();
         e.stub = false;
         const wid = (url.match(/works\/(\d+)/) || [])[1] || '';
-        e.workId = wid || e.workId;
+        e.workId = url ? (wid || e.workId) : '';
         await save(e);
         const res = wid && e.id !== 'w' + wid ? await rekey(e, 'w' + wid) : e;
         openDetail(res.id);
@@ -1200,9 +1225,10 @@ export async function initLibrary() {
       showAdded(r, r.title.startsWith('AO3 work') || r.title.startsWith('AO3 series') ? 'Saved the link' : 'Added');
     } catch { $('libImportStatus').textContent = 'That isn\'t an AO3 link (it should contain archiveofourown.org/works/… or /series/…).'; }
   };
+  $('libPasteIn').onkeydown = e => { if (e.key === 'Enter') $('libPasteAdd').click(); };
   $('libImportIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importFiles(fs); };
   let st;
-  $('libSearch').oninput = e => { clearTimeout(st); st = setTimeout(() => { ui.q = e.target.value.trim(); drawList(); }, 200); };
+  $('libSearch').oninput = e => { clearTimeout(st); st = setTimeout(() => { ui.q = e.target.value.trim(); ui.limit = LIST_STEP; drawList(); }, 200); };
   $('libSort').onchange = e => { ui.sort = e.target.value; drawList(); };
   // Menu che salgono dal basso: "Aggiungi" e gli strumenti della libreria
   $('libAddBtn').onclick = () => openSheet('sheetAdd');

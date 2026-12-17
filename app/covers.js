@@ -201,10 +201,25 @@ function palette(photo, style) {
 
 /* ---------- testo ---------- */
 
-function wrap(ctx, text, maxW) {
+function breakWord(ctx, word, maxW) {
+  const out = []; let cur = '';
+  for (const ch of [...word]) {
+    if (cur && ctx.measureText(cur + ch).width > maxW) { out.push(cur); cur = ch; }
+    else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function wrap(ctx, text, maxW, hardBreak = false) {
   const words = String(text).split(/\s+/).filter(Boolean);
   const lines = []; let cur = '';
   for (const w of words) {
+    if (hardBreak && ctx.measureText(w).width > maxW) {
+      if (cur) { lines.push(cur); cur = ''; }
+      const parts = breakWord(ctx, w, maxW);
+      lines.push(...parts.slice(0, -1)); cur = parts[parts.length - 1] || '';
+      continue;
+    }
     const t = cur ? cur + ' ' + w : w;
     if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
   }
@@ -219,7 +234,7 @@ function fit(ctx, text, font, maxW, maxLines, max, min) {
     if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) return { s, lines, font: ctx.font };
   }
   ctx.font = font.replace('{s}', min);
-  let lines = wrap(ctx, text, maxW);
+  let lines = wrap(ctx, text, maxW, true);
   if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] += '…'; }
   return { s: min, lines, font: ctx.font };
 }
@@ -281,11 +296,14 @@ function pillStyle(ctx, ink) {
 function badgeRow(ctx, m, o, x, cy, ink, align = 'center') {
   const list = badgeList(m, o), ws = badgeWidths(ctx, m, o), total = badgeRowWidth(ctx, m, o);
   if (!total) return 0;
+  const maxW = W - 120, k = total > maxW ? maxW / total : 1;
+  ctx.save();
+  if (k < 1) { ctx.translate(x, cy); ctx.scale(k, k); ctx.translate(-x, -cy); }
   let left = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
-  ctx.save(); pillStyle(ctx, ink);
+  pillStyle(ctx, ink);
   list.forEach((t, i) => { pill(ctx, t, left, cy, ws[i], ink); left += ws[i] + ROW_GAP; });
   ctx.restore();
-  return total;
+  return total * k;
 }
 function badgeCol(ctx, m, o, cx, top, ink) {
   const list = badgeList(m, o), ws = badgeWidths(ctx, m, o);
@@ -305,7 +323,8 @@ export const TEMPLATES = [
       drawPhoto(ctx, photo, 0, 0, W, 1130, p.dark);
       const bw = badgeRow(ctx, m, o, W / 2, 1190, p.inkDark);
       ctx.fillStyle = p.softDark;
-      if (bw) { ctx.fillRect(130, 1189, W / 2 - bw / 2 - 160, 3); ctx.fillRect(W / 2 + bw / 2 + 30, 1189, W / 2 - bw / 2 - 160, 3); }
+      const sideW = W / 2 - bw / 2 - 160;
+      if (bw) { if (sideW > 12) { ctx.fillRect(130, 1189, sideW, 3); ctx.fillRect(W / 2 + bw / 2 + 30, 1189, sideW, 3); } }
       else ctx.fillRect(130, 1190, W - 260, 3);
       let y = 1270;
       if (m.series) { ctx.fillStyle = p.softDark; drawLines(ctx, fit(ctx, seriesText(m), 'italic 500 {s}px "Cormorant Garamond", serif', W - 220, 1, 46, 30), W / 2, y); y += 50; }
@@ -559,12 +578,13 @@ export const TEMPLATES = [
       const ft = titleFit(ctx, m, st, '400 {s}px "Bebas Neue", sans-serif', W - 140, 3, 170, 90, true);
       const yb = drawLines(ctx, ft, 70, 70 + ft.s * 0.82, 0.9, 'left');
       ctx.fillRect(76, yb + 35, 120, 10);
-      const bw = badgeRowWidth(ctx, m, o), room = W - 160 - (bw ? bw + 40 : 0);
+      const bw = badgeRowWidth(ctx, m, o), stackB = bw > W - 540, room = stackB ? W - 160 : W - 160 - (bw ? bw + 40 : 0);
       const ay = yb + 115;
       drawLines(ctx, fit(ctx, authorText(m), '600 {s}px "Inter", sans-serif', room, 1, 44, 26), 76, ay, 1, 'left');
       if (m.series) { ctx.fillStyle = p.softLight; drawLines(ctx, fit(ctx, seriesText(m), '500 {s}px "Inter", sans-serif', room, 1, 34, 22), 76, ay + 58, 1, 'left'); }
-      badgeRow(ctx, m, o, W - 70, ay - 15, p.inkLight, 'right');
-      const top = ay + (m.series ? 120 : 70);
+      let top = ay + (m.series ? 120 : 70);
+      if (stackB) { badgeRow(ctx, m, o, 76, top - 10, p.inkLight, 'left'); top += 64; }
+      else badgeRow(ctx, m, o, W - 70, ay - 15, p.inkLight, 'right');
       drawPhoto(ctx, photo, 0, top, W, H - top, p.light);
     }
   },
@@ -642,5 +662,5 @@ export function toJpeg(canvas, w = 960, h = 1440) {
   const ctx = out.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(canvas, 0, 0, w, h);
-  return new Promise(res => out.toBlob(res, 'image/jpeg', 0.9));
+  return new Promise((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', 0.9));
 }

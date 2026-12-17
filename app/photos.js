@@ -9,10 +9,16 @@ const BAD = /wordmark|logo|signature|\.svg$|\.gif$|icon|banner|lightstick|emblem
 // Le risposte si ricordano finché l'app è aperta: la seconda foto (o la fanfic dopo, con la stessa
 // ship) non rifà le stesse ricerche
 const answers = new Map();
+export const clearPhotoAnswers = () => answers.clear();
+function fetchTimed(url, ms = 20000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(t));
+}
 function getJson(url) {
   if (!answers.has(url)) {
     if (answers.size > 400) answers.clear();
-    answers.set(url, fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    answers.set(url, fetchTimed(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .catch(e => { answers.delete(url); throw e; }));
   }
   return answers.get(url);
@@ -267,7 +273,7 @@ async function fetchBlob(src) {
   for (let attempt = 0; attempt < 3; attempt++) {
     await takeSlot();
     try {
-      const r = await fetch(src);
+      const r = await fetchTimed(src, 20000);
       if (r.ok) return await r.blob();
       if (r.status === 404) throw Object.assign(new Error('Image not available'), { final: true });
     } catch (e) {
@@ -285,6 +291,11 @@ export function forgetImages() {
   cache.clear();
   for (const u of madeUrls) URL.revokeObjectURL(u);
   madeUrls.clear();
+}
+export function loadBlobImage(blob) {
+  const url = URL.createObjectURL(blob);
+  madeUrls.add(url);
+  return loadImage(url);
 }
 export function loadImage(src) {
   if (!cache.has(src)) {

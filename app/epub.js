@@ -1,5 +1,6 @@
 // Lettura e scrittura di file ZIP/EPUB, lettura dei dati di AO3, creazione dell'EPUB.
 // Tutto avviene nel telefono: nessun file viene inviato a nessun server.
+import { isNative, fetchLink } from './native.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8');
@@ -100,7 +101,9 @@ export async function writeZip(entries) {
 
 /* ---------- Dati AO3 ---------- */
 
-export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Caratteri di controllo vietati in XML 1.0 (a volte arrivano da Word/Docs e bloccano alcuni e-reader)
+const stripXmlCtrl = s => String(s ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+export const esc = s => stripXmlCtrl(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 
 // I rating di AO3, dal più leggero, e la loro lettera (G, T, M, E, NR)
@@ -124,8 +127,11 @@ export function parseAO3Meta(doc) {
   const pre = doc.getElementById('preface') || doc.body;
   const tags = {}, raw = {};
   for (const dt of pre.querySelectorAll('dl.tags dt')) {
-    // AO3 usa il plurale quando i valori sono più d'uno ("Relationships", "Fandoms", "Categories"…)
-    const PLURAL = { Relationships: 'Relationship', Fandoms: 'Fandom', Categories: 'Category', 'Archive Warnings': 'Archive Warning', Ratings: 'Rating' };
+    // AO3 usa il plurale o il singolare a seconda che ci siano più valori o uno solo
+    const PLURAL = {
+      Relationships: 'Relationship', Fandoms: 'Fandom', Categories: 'Category', 'Archive Warnings': 'Archive Warning',
+      Ratings: 'Rating', Character: 'Characters', 'Additional Tag': 'Additional Tags', Collection: 'Collections'
+    };
     let key = clean(dt.textContent).replace(/:$/, '');
     key = PLURAL[key] || key;
     const dd = dt.nextElementSibling;
@@ -158,7 +164,7 @@ export function parseAO3Meta(doc) {
     const dd = raw['Series'];
     const a = dd.querySelector('a');
     const num = (dd.textContent.match(/Part\s+(\d+)\s+of/i) || [])[1];
-    if (a && num) m.series = { name: clean(a.textContent), index: +num, url: a.getAttribute('href') || '' };
+    if (a && num) m.series = { name: clean(a.textContent), index: +num, url: absAo3(a.getAttribute('href') || '') };
   }
   const stats = clean(raw['Stats']?.textContent || '');
   m.published = (stats.match(/Published:\s*([\d-]+)/) || [])[1] || '';
@@ -184,7 +190,7 @@ export function parseAO3Meta(doc) {
 
 function xhtmlOf(node) {
   // Converte nodi HTML in XHTML valido per gli EPUB
-  return new XMLSerializer().serializeToString(node)
+  return stripXmlCtrl(new XMLSerializer().serializeToString(node))
     .replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, '');
 }
 function innerXhtml(el) { return [...el.childNodes].map(xhtmlOf).join(''); }
@@ -404,7 +410,9 @@ export async function libraryInfo(book) {
 const IMG_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 export async function unpackAppEpub(book) {
   const { zip, base, opfText } = book;
-  const infoNames = zip.names.filter(n => n.startsWith(base) && /(^|\/)(p\d+-)?info\.xhtml$/.test(n.slice(base.length)));
+  const num = n => +((n.match(/p(\d+)-info/) || [])[1] || 0);
+  const infoNames = zip.names.filter(n => n.startsWith(base) && /(^|\/)(p\d+-)?info\.xhtml$/.test(n.slice(base.length)))
+    .sort((a, b) => num(a) - num(b));
   if (!infoNames.length) return null;
   const parse = t => {
     let d = new DOMParser().parseFromString(t, 'application/xhtml+xml');
@@ -493,12 +501,21 @@ async function embedImages(files, report = {}) {
   for (const raw of urls) {
     report.onProgress?.(`Downloading images… ${++n}/${urls.length}`);
     try {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 15000);
-      const r = await fetch(unesc(raw), { signal: ctl.signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
-      clearTimeout(t);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const jpg = await toBaselineJpeg(await r.blob());
+      let blob;
+      if (isNative) {
+        const r = await fetchLink(unesc(raw));
+        if (!r.type.startsWith('image/')) throw new Error('not image');
+        blob = r.blob;
+      } else {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 15000);
+        try {
+          const r = await fetch(unesc(raw), { signal: ctl.signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          blob = await r.blob();
+        } finally { clearTimeout(t); }
+      }
+      const jpg = await toBaselineJpeg(blob);
       const href = `images/img${String(out.length + 1).padStart(3, '0')}.jpg`;
       out.push({ id: `img${out.length + 1}`, href, data: new Uint8Array(await jpg.arrayBuffer()) });
       map.set(raw, href);
@@ -699,10 +716,10 @@ export async function addCoverToEpub(book, coverBlob) {
 }
 
 export function fileNameFor(m) {
-  const safe = s => String(s).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
+  const safe = s => String(s).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().replace(/^[.\- ]+|[. ]+$/g, '').trim();
   const author = m.authors.join(', ') || 'Anonymous';
   const name = m.series && !m.mergedSeries
     ? `${m.series.name} ${pad(m.series.index)} - ${m.title} - ${author}`
     : `${m.title} - ${author}`;
-  return safe(name).slice(0, 150) + '.epub';
+  return (safe(name).slice(0, 150).replace(/[. ]+$/, '') || 'AO3 fic') + '.epub';
 }
